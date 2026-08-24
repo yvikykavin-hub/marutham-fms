@@ -73,7 +73,7 @@ export default function Sidebar({ lang = "en", setLang }: SidebarProps) {
         </button>
 
         {/* Logo - compact */}
-        <div className="flex-shrink-0 px-4 py-3 border-b border-green-700/30">
+        <div className="flex-shrink-0 px-4 py-2 border-b border-green-700/30">
           <div className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src="/farmer-icon.png" alt="" className="w-9 h-9 rounded-full border-2 border-green-400/30" />
@@ -87,65 +87,39 @@ export default function Sidebar({ lang = "en", setLang }: SidebarProps) {
         </div>
 
         {/* Nav items — fill available space */}
-        <nav className="flex-1 px-3 py-3 flex flex-col min-h-0">
-          {/* Main nav items - scrollable */}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden space-y-1 scrollbar-none min-h-0">
-            {navItems
-              .filter((item) => item.href !== "/settings")
-              .map((item) => {
-                const isActive = item.startsWith ? pathname.startsWith(item.href) : pathname === item.href;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    title={item.label}
-                    onClick={() => setIsOpen(false)}
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 relative border-l-2 ${
-                      isActive
-                        ? "bg-white/10 text-white font-medium border-green-300"
-                        : "text-green-200 border-transparent hover:bg-white/[0.08] hover:text-white"
-                    }`}
-                  >
-                    <span className="text-lg">{item.icon}</span>
-                    <span className="text-sm font-medium">{lang === "ta" ? item.labelTa : item.label}</span>
-                    {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-green-300 flex-shrink-0" />}
-                  </Link>
-                );
-              })}
+        <nav className="flex-1 px-2 py-2 flex flex-col overflow-y-auto overflow-x-hidden scrollbar-none">
+          {/* Main nav items */}
+          <div className="space-y-1">
+            {navItems.map((item) => {
+              const isActive = item.startsWith ? pathname.startsWith(item.href) : pathname === item.href;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={item.label}
+                  onClick={() => setIsOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-xl transition-all duration-200 relative border-l-2 ${
+                    isActive
+                      ? "bg-white/10 text-white font-medium border-green-300"
+                      : "text-green-200 border-transparent hover:bg-white/[0.08] hover:text-white"
+                  }`}
+                >
+                  <span className="text-lg">{item.icon}</span>
+                  <span className="text-sm font-medium">{lang === "ta" ? item.labelTa : item.label}</span>
+                  {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-green-300 flex-shrink-0" />}
+                </Link>
+              );
+            })}
           </div>
 
-          {/* Divider */}
-          <div className="my-2 flex-shrink-0">
+          {/* Small gap indicator */}
+          <div className="my-1">
             <div className="h-px bg-green-700/40 mx-2 rounded-full" />
           </div>
-
-          {/* Settings - always visible, never clipped, pinned above language/logout section */}
-          {(() => {
-            const settingsItem = navItems.find((item) => item.href === "/settings");
-            if (!settingsItem) return null;
-            const isActive = pathname === "/settings";
-            return (
-              <Link
-                key="/settings"
-                href="/settings"
-                title="Settings"
-                onClick={() => setIsOpen(false)}
-                className={`flex-shrink-0 flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 relative border-l-2 ${
-                  isActive
-                    ? "bg-white/10 text-white font-medium border-green-300"
-                    : "text-green-200 border-transparent hover:bg-white/[0.08] hover:text-white"
-                }`}
-              >
-                <span className="text-lg">⚙️</span>
-                <span className="text-sm font-medium">{lang === "ta" ? "அமைப்புகள்" : "Settings"}</span>
-                {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-green-300 flex-shrink-0" />}
-              </Link>
-            );
-          })()}
         </nav>
 
         {/* Bottom section - Language + Dark mode + Logout */}
-        <div className="flex-shrink-0 px-3 pb-3 space-y-1">
+        <div className="flex-shrink-0 px-3 pb-2 space-y-1">
           <div className="flex items-center gap-2">
             <button
               onClick={toggleLang}
