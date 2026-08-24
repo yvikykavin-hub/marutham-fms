@@ -113,52 +113,117 @@ export const TRACTOR_MAINTENANCE_KEYWORDS: Record<string, string[]> = {
 // TIME EXTRACTION HELPERS
 // ================================
 
-// Extract time in HH:MM format from Tamil/English speech
-export function extractTime(transcript: string): { time: string | null; period: string } {
-  const text = transcript.toLowerCase();
+// Extract a single time in HH:MM (24-hour) format from Tamil/English speech.
+// `fullTranscript` is the whole original utterance, passed through so a bare
+// "8 மணி" token (already stripped of its காலை/மாலை prefix by whichever
+// caller matched it) can still recover AM/PM context from the sentence it
+// came from — see extractStartEndTime's Pattern B below.
+export function extractTime(timeStr: string, fullTranscript: string = ""): { time: string | null } {
+  const fullText = fullTranscript.toLowerCase();
 
-  // Pattern: "9 AM", "9:30 AM", "9 மணி", "காலை 9"
-  const timePatterns = [
-    // 12-hour with AM/PM
-    /(\d{1,2}):(\d{2})\s*(am|pm)/i,
-    /(\d{1,2})\s*(am|pm)/i,
-    // 24-hour
-    /(\d{1,2}):(\d{2})/,
-    // Tamil patterns
-    /காலை\s*(\d{1,2})(?::(\d{2}))?/,
-    /மாலை\s*(\d{1,2})(?::(\d{2}))?/,
-    /(\d{1,2})\s*மணி/,
-  ];
+  let hour: number | null = null;
+  let min = 0;
+  let hasPeriod = false;
+  let isPM = false;
 
-  for (const pattern of timePatterns) {
-    const match = transcript.match(pattern);
-    if (match) {
-      let hour = parseInt(match[1]);
-      const min = parseInt(match[2] || "0");
-      const period = match[3]?.toLowerCase() || "";
+  // Pattern 1: "9:30 AM" or "9:30 PM"
+  const p1 = timeStr.match(/(\d{1,2}):(\d{2})\s*(am|pm)/i);
+  if (p1) {
+    hour = parseInt(p1[1]);
+    min = parseInt(p1[2]);
+    hasPeriod = true;
+    isPM = p1[3].toLowerCase() === "pm";
+  }
 
-      // Handle AM/PM
-      if (period === "pm" && hour !== 12) {
-        hour += 12;
-      } else if (period === "am" && hour === 12) {
-        hour = 0;
-      }
-
-      // Handle Tamil morning/evening
-      if (text.includes("மாலை") || text.includes("evening") || text.includes("afternoon")) {
-        if (hour < 12) hour += 12;
-      }
-
-      const timeStr = `${hour.toString().padStart(2, "0")}:${min.toString().padStart(2, "0")}`;
-
-      return {
-        time: timeStr,
-        period: text.includes("மாலை") ? "evening" : "morning",
-      };
+  // Pattern 2: "9 AM" or "9 PM" (no minutes)
+  if (hour === null) {
+    const p2 = timeStr.match(/(\d{1,2})\s*(am|pm)/i);
+    if (p2) {
+      hour = parseInt(p2[1]);
+      min = 0;
+      hasPeriod = true;
+      isPM = p2[2].toLowerCase() === "pm";
     }
   }
 
-  return { time: null, period: "" };
+  // Pattern 3: "9:30" bare
+  if (hour === null) {
+    const p3 = timeStr.match(/(\d{1,2}):(\d{2})/);
+    if (p3) {
+      hour = parseInt(p3[1]);
+      min = parseInt(p3[2]);
+    }
+  }
+
+  // Pattern 4: "காலை 9" or "காலை 9:30"
+  if (hour === null) {
+    const p4 = timeStr.match(/காலை\s*(\d{1,2})(?::(\d{2}))?/);
+    if (p4) {
+      hour = parseInt(p4[1]);
+      min = parseInt(p4[2] || "0");
+      hasPeriod = true;
+      isPM = false; // காலை = morning
+    }
+  }
+
+  // Pattern 5: "மாலை 5" or "மாலை 5:30"
+  if (hour === null) {
+    const p5 = timeStr.match(/மாலை\s*(\d{1,2})(?::(\d{2}))?/);
+    if (p5) {
+      hour = parseInt(p5[1]);
+      min = parseInt(p5[2] || "0");
+      hasPeriod = true;
+      isPM = true; // மாலை = evening/PM
+    }
+  }
+
+  // Pattern 6: "8 மணி" bare — check full transcript context for காலை/மாலை
+  if (hour === null) {
+    const p6 = timeStr.match(/(\d{1,2})\s*மணி/);
+    if (p6) {
+      hour = parseInt(p6[1]);
+      min = 0;
+      // Context from full transcript (Bug 2 fix: pass full text)
+      if (fullText.includes("மாலை") || fullText.includes("evening") || fullText.includes("afternoon")) {
+        hasPeriod = true;
+        isPM = true;
+      } else if (fullText.includes("காலை") || fullText.includes("morning")) {
+        hasPeriod = true;
+        isPM = false;
+      }
+    }
+  }
+
+  // Pattern 7: bare number with full transcript context
+  if (hour === null) {
+    const p7 = timeStr.match(/^(\d{1,2})$/);
+    if (p7) {
+      hour = parseInt(p7[1]);
+      min = 0;
+    }
+  }
+
+  if (hour === null) {
+    return { time: null };
+  }
+
+  // Apply AM/PM conversion (Bug 1 fix)
+  if (hasPeriod) {
+    if (isPM && hour !== 12) {
+      hour += 12;
+    } else if (!isPM && hour === 12) {
+      hour = 0;
+    }
+  }
+
+  // Clamp to valid range
+  if (hour < 0 || hour > 23) {
+    return { time: null };
+  }
+
+  const timeStr2 = `${hour.toString().padStart(2, "0")}:${min.toString().padStart(2, "0")}`;
+
+  return { time: timeStr2 };
 }
 
 // Extract start and end times
@@ -166,17 +231,33 @@ export function extractStartEndTime(transcript: string): {
   startTime: string | null;
   endTime: string | null;
 } {
-  // Look for "from X to Y" pattern
+  // ── Pattern A: "from X to Y" / "X to Y" / "started X ended Y" — now
+  // includes முதல்/வரை as markers too.
   const fromToPattern =
-    /(?:from|started?|began?|தொடங்கி)\s*(\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?)\s*(?:to|until|till|ended?|முடிந்து|வரை)\s*(\d{1,2}(?::\d{2})?(?:\s*(?:am|pm))?)/i;
+    /(?:from|started?|began?|தொடங்கி|முதல்)?\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm|மணி|காலை|மாலை)?)\s*(?:to|until|till|ended?|முடிந்து|வரை|-)\s*(\d{1,2}(?::\d{2})?\s*(?:am|pm|மணி|காலை|மாலை)?)/i;
 
-  const match = transcript.match(fromToPattern);
-  if (match) {
-    const startStr = match[1];
-    const endStr = match[2];
+  const matchA = transcript.match(fromToPattern);
+  if (matchA) {
+    const startStr = matchA[1].trim();
+    const endStr = matchA[2].trim();
 
-    const start = extractTime(startStr);
-    const end = extractTime(endStr);
+    // Pass full transcript as context so AM/PM can be inferred
+    const start = extractTime(startStr, transcript);
+    const end = extractTime(endStr, transcript);
+
+    // If end < start assume PM — e.g. "8 to 5" = 8 AM to 5 PM
+    if (start.time && end.time) {
+      const [sh] = start.time.split(":").map(Number);
+      const [eh] = end.time.split(":").map(Number);
+      if (eh < sh && eh < 12) {
+        const endHour = eh + 12;
+        const endMin = end.time.split(":")[1];
+        return {
+          startTime: start.time,
+          endTime: `${endHour.toString().padStart(2, "0")}:${endMin}`,
+        };
+      }
+    }
 
     return {
       startTime: start.time,
@@ -184,11 +265,31 @@ export function extractStartEndTime(transcript: string): {
     };
   }
 
-  // Try to find two separate times
-  const allTimes = transcript.match(/\d{1,2}(?::\d{2})?\s*(?:am|pm|மணி)/gi);
+  // ── Pattern B: two time tokens anywhere in the transcript — now captures
+  // காலை/மாலை context as part of the same token (Bug 2 fix).
+  const timeTokenPattern = /(?:காலை|மாலை|morning|evening|afternoon)?\s*\d{1,2}(?::\d{2})?\s*(?:am|pm|மணி)?/gi;
+
+  const allTimes = transcript.match(timeTokenPattern)?.filter((t) => /\d/.test(t));
+
   if (allTimes && allTimes.length >= 2) {
-    const start = extractTime(allTimes[0]);
-    const end = extractTime(allTimes[1]);
+    // Pass full transcript as context
+    const start = extractTime(allTimes[0].trim(), transcript);
+    const end = extractTime(allTimes[1].trim(), transcript);
+
+    if (start.time && end.time) {
+      const [sh] = start.time.split(":").map(Number);
+      const [eh] = end.time.split(":").map(Number);
+      // Auto PM fix for end time
+      if (eh < sh && eh < 12) {
+        const endHour = eh + 12;
+        const endMin = end.time.split(":")[1];
+        return {
+          startTime: start.time,
+          endTime: `${endHour.toString().padStart(2, "0")}:${endMin}`,
+        };
+      }
+    }
+
     return {
       startTime: start.time,
       endTime: end.time,
@@ -297,10 +398,16 @@ export function processTractorKeywords(transcript: string): TractorKeywordResult
 
   // Extract times for usage
   const { startTime, endTime } = extractStartEndTime(transcript);
-  if (startTime) confidence += 15;
-  if (endTime) confidence += 15;
+  const isValidTime = (t: string | null) => t !== null && !t.includes("NaN");
+  if (isValidTime(startTime)) confidence += 15;
+  if (isValidTime(endTime)) confidence += 15;
   if (!startTime) missing.push("start_time");
   if (!endTime) missing.push("end_time");
+  // Cap confidence when a time is missing/invalid so the Gemini fallback
+  // still fires and gets a chance to correctly parse it (e.g. "1 PM to 4 PM").
+  if (!isValidTime(startTime) || !isValidTime(endTime)) {
+    confidence = Math.min(confidence, 55);
+  }
 
   // Detect purpose
   let purpose = "";

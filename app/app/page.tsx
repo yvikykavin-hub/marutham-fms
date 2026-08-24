@@ -13,7 +13,7 @@ import { useDeleteConfirm } from "../hooks/useDeleteConfirm";
 import { SkeletonDashboard } from "../components/Skeleton";
 import DarkModeToggle from "../components/DarkModeToggle";
 import NotificationBell from "../components/NotificationBell";
-import VoiceAgent from "../components/VoiceAgent";
+import VoiceBottomSheet from "@/components/VoiceBottomSheet";
 import CropVoiceBottomSheet from "@/components/CropVoiceBottomSheet";
 import TractorVoiceBottomSheet from "@/components/TractorVoiceBottomSheet";
 import ChatWidget from "../components/ChatWidget";
@@ -49,6 +49,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [lang, setLang] = useLang();
   const [activeCropsCount, setActiveCropsCount] = useState<number>(0);
+  const [showVoiceMenu, setShowVoiceMenu] = useState(false);
+  const [showLivestockVoice, setShowLivestockVoice] = useState(false);
   const [showCropVoice, setShowCropVoice] = useState(false);
   const [showTractorVoice, setShowTractorVoice] = useState(false);
 
@@ -199,25 +201,109 @@ export default function Dashboard() {
               </div>
               <div className="flex items-center gap-3 shrink-0">
                 <DarkModeToggle />
-                <VoiceAgent language={lang} />
-                <motion.button
-                  onClick={() => setShowCropVoice(true)}
-                  whileTap={{ scale: 0.9 }}
-                  className="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
-                  title={lang === "ta" ? "பயிர் குரல் உள்ளீடு" : "Crop Voice Entry"}
-                >
-                  <span className="text-lg">🌾</span>
-                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-green-500" />
-                </motion.button>
-                <motion.button
-                  onClick={() => setShowTractorVoice(true)}
-                  whileTap={{ scale: 0.9 }}
-                  className="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
-                  title={lang === "ta" ? "டிராக்டர் குரல் உள்ளீடு" : "Tractor Voice Entry"}
-                >
-                  <span className="text-lg">🚜</span>
-                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-orange-500" />
-                </motion.button>
+
+                {/* Single unified voice button */}
+                <div className="relative">
+                  <motion.button
+                    onClick={() => setShowVoiceMenu(!showVoiceMenu)}
+                    whileTap={{ scale: 0.9 }}
+                    className="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+                    title={lang === "ta" ? "குரல் உள்ளீடு" : "Voice Input"}
+                  >
+                    {/* Mic SVG icon */}
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" y1="19" x2="12" y2="23" />
+                      <line x1="8" y1="23" x2="16" y2="23" />
+                    </svg>
+                    {/* Green dot indicator */}
+                    <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-green-500" />
+                  </motion.button>
+
+                  {/* Voice menu dropdown */}
+                  <AnimatePresence>
+                    {showVoiceMenu && (
+                      <>
+                        {/* Backdrop to close */}
+                        <motion.div
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          className="fixed inset-0 z-40"
+                          onClick={() => setShowVoiceMenu(false)}
+                        />
+
+                        {/* Menu */}
+                        <motion.div
+                          initial={{ opacity: 0, scale: 0.9, y: -8 }}
+                          animate={{ opacity: 1, scale: 1, y: 0 }}
+                          exit={{ opacity: 0, scale: 0.9, y: -8 }}
+                          transition={{ duration: 0.15 }}
+                          className="absolute left-0 sm:left-auto sm:right-0 top-11 bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-gray-100 dark:border-slate-700 p-1.5 z-50 min-w-[160px]"
+                        >
+                          {/* Livestock */}
+                          <button
+                            onClick={() => {
+                              setShowVoiceMenu(false);
+                              setShowLivestockVoice(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors text-left"
+                          >
+                            <span className="text-base">🐄</span>
+                            <div>
+                              <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
+                                {lang === "ta" ? "கால்நடை" : "Livestock"}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {lang === "ta" ? "பால், செலவு, வருமானம்" : "Milk, expense, income"}
+                              </p>
+                            </div>
+                          </button>
+
+                          {/* Crops */}
+                          <button
+                            onClick={() => {
+                              setShowVoiceMenu(false);
+                              setShowCropVoice(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-gray-700 dark:text-gray-300 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors text-left"
+                          >
+                            <span className="text-base">🌾</span>
+                            <div>
+                              <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
+                                {lang === "ta" ? "பயிர்கள்" : "Crops"}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {lang === "ta" ? "வருமானம், செலவு, உரம்" : "Income, expense, fertilizer"}
+                              </p>
+                            </div>
+                          </button>
+
+                          {/* Tractor */}
+                          <button
+                            onClick={() => {
+                              setShowVoiceMenu(false);
+                              setShowTractorVoice(true);
+                            }}
+                            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-gray-700 dark:text-gray-300 hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors text-left"
+                          >
+                            <span className="text-base">🚜</span>
+                            <div>
+                              <p className="text-xs font-medium text-gray-800 dark:text-gray-200">
+                                {lang === "ta" ? "டிராக்டர்" : "Tractor"}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                {lang === "ta" ? "நேரம், டீசல், பராமரிப்பு" : "Usage, diesel, maintenance"}
+                              </p>
+                            </div>
+                          </button>
+                        </motion.div>
+                      </>
+                    )}
+                  </AnimatePresence>
+                </div>
+
                 <NotificationBell language={lang} />
               </div>
             </div>
@@ -433,6 +519,7 @@ export default function Dashboard() {
       <ChatWidget language={lang} />
       <SuccessCheckmark show={showSuccess} message={lang === "ta" ? "சேமிக்கப்பட்டது!" : "Saved!"} />
       <DeleteConfirmDialog isOpen={deleteOpen} onConfirm={handleDeleteConfirm} onCancel={handleDeleteCancel} language={lang} />
+      <VoiceBottomSheet isOpen={showLivestockVoice} onClose={() => setShowLivestockVoice(false)} language={lang} />
       <CropVoiceBottomSheet isOpen={showCropVoice} onClose={() => setShowCropVoice(false)} language={lang} />
       <TractorVoiceBottomSheet isOpen={showTractorVoice} onClose={() => setShowTractorVoice(false)} language={lang} />
     </div>

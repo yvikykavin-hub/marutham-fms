@@ -43,11 +43,22 @@ TAMIL NUMBERS:
 நூறு=100,ஆயிரம்=1000
 
 TAMIL TIME:
-காலை=morning (AM), மாலை=evening (PM), மணி=o'clock
-Example: காலை 8 மணி முதல் மாலை 5 மணி வரை = 08:00 to 17:00
+காலை=morning (AM)
+மாலை=evening (PM)
+மணி=o'clock
+முதல்=from
+வரை=to/until
+
+TIME EXAMPLES:
+"1 PM to 4 PM" → "13:00" to "16:00"
+"8 AM to 5 PM" → "08:00" to "17:00"
+"காலை 8 முதல் மாலை 5 வரை" → "08:00" to "17:00"
+"காலை 8 மணி முதல் மாலை 5 மணி வரை" → "08:00" to "17:00"
+"1 to 4" (no AM/PM context given) → assume 13:00 to 16:00 (afternoon context for tractor work)
 
 TIME FORMAT: Always HH:MM (24-hour)
-Example: 8 AM = 08:00, 5 PM = 17:00
+IMPORTANT: If end time < start time and end < 12, add 12 to end hour.
+Example: "8 to 5" = 08:00 to 17:00
 
 USAGE PURPOSES:
 ploughing, transport, levelling, spraying, harvesting, rotavating, other
