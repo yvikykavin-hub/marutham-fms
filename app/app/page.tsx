@@ -14,6 +14,7 @@ import { SkeletonDashboard } from "../components/Skeleton";
 import DarkModeToggle from "../components/DarkModeToggle";
 import NotificationBell from "../components/NotificationBell";
 import VoiceAgent from "../components/VoiceAgent";
+import CropVoiceBottomSheet from "@/components/CropVoiceBottomSheet";
 import ChatWidget from "../components/ChatWidget";
 import WeatherWidget from "../components/WeatherWidget";
 import PullToRefresh from "../components/PullToRefresh";
@@ -47,6 +48,7 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true);
   const [lang, setLang] = useLang();
   const [activeCropsCount, setActiveCropsCount] = useState<number>(0);
+  const [showCropVoice, setShowCropVoice] = useState(false);
 
   // Add farm form
   const [farmName, setFarmName] = useState("");
@@ -196,6 +198,15 @@ export default function Dashboard() {
               <div className="flex items-center gap-3 shrink-0">
                 <DarkModeToggle />
                 <VoiceAgent language={lang} />
+                <motion.button
+                  onClick={() => setShowCropVoice(true)}
+                  whileTap={{ scale: 0.9 }}
+                  className="relative w-9 h-9 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-slate-700 transition-colors"
+                  title={lang === "ta" ? "பயிர் குரல் உள்ளீடு" : "Crop Voice Entry"}
+                >
+                  <span className="text-lg">🌾</span>
+                  <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-green-500" />
+                </motion.button>
                 <NotificationBell language={lang} />
               </div>
             </div>
@@ -411,6 +422,7 @@ export default function Dashboard() {
       <ChatWidget language={lang} />
       <SuccessCheckmark show={showSuccess} message={lang === "ta" ? "சேமிக்கப்பட்டது!" : "Saved!"} />
       <DeleteConfirmDialog isOpen={deleteOpen} onConfirm={handleDeleteConfirm} onCancel={handleDeleteCancel} language={lang} />
+      <CropVoiceBottomSheet isOpen={showCropVoice} onClose={() => setShowCropVoice(false)} language={lang} />
     </div>
   );
 }
