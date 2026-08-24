@@ -36,6 +36,63 @@ const WEATHER_CODE_INFO: Record<number, WeatherIconInfo> = {
 const weatherInfo = (code: number): WeatherIconInfo =>
   WEATHER_CODE_INFO[code] ?? { icon: "🌤️", en: "Weather", ta: "வானிலை" };
 
+// Time-aware icon selector — returns the correct icon based on both
+// weather condition AND the current time (fixes "Clear" always showing
+// ☀️ even at midnight).
+const getTimeAwareIcon = (code: number, hour: number): string => {
+  const isNight = hour < 5 || hour >= 20;
+  const isSunrise = hour >= 5 && hour < 7;
+  const isSunset = hour >= 18 && hour < 20;
+
+  // Rain/Storm/Fog - same icon day or night
+  if ([51, 53, 55].includes(code)) return "🌦️"; // drizzle
+  if ([61, 63, 65, 80, 81, 82].includes(code)) return "🌧️";
+  if ([95, 96, 99].includes(code)) return "⛈️";
+  if ([45, 48].includes(code)) return "🌫️";
+
+  // Clear sky - time dependent
+  if (code === 0) {
+    if (isNight) return "🌙";
+    if (isSunrise) return "🌅";
+    if (isSunset) return "🌇";
+    return "☀️";
+  }
+
+  // Partly cloudy (codes 1,2,3) - time dependent
+  if ([1, 2, 3].includes(code)) {
+    if (isNight) return "🌙";
+    if (isSunrise) return "🌤️";
+    if (isSunset) return "🌤️";
+    return "⛅";
+  }
+
+  // Fallback
+  if (isNight) return "🌙";
+  if (isSunrise) return "🌅";
+  if (isSunset) return "🌇";
+  return "🌤️";
+};
+
+// Time-aware condition label — clear sky gets a time-specific label
+// ("Clear Night", "Sunrise", "Sunset", "Clear Sky"); every other code
+// keeps using the existing weatherInfo() label.
+const getConditionLabel = (code: number, hour: number, lang: "ta" | "en"): string => {
+  const isNight = hour < 5 || hour >= 20;
+  const isSunrise = hour >= 5 && hour < 7;
+  const isSunset = hour >= 18 && hour < 20;
+
+  if (code === 0) {
+    if (isNight) return lang === "ta" ? "தெளிவான இரவு" : "Clear Night";
+    if (isSunrise) return lang === "ta" ? "விடியல் வேளை" : "Sunrise";
+    if (isSunset) return lang === "ta" ? "அந்தி வேளை" : "Sunset";
+    return lang === "ta" ? "தெளிவான வானம்" : "Clear Sky";
+  }
+
+  // All other codes use the existing weatherInfo label
+  const info = weatherInfo(code);
+  return lang === "ta" ? info.ta : info.en;
+};
+
 interface TimeConfig {
   gradient: string;
   particles: string[];
@@ -214,8 +271,9 @@ export default function WeatherWidget({ language = "en" }: { language?: "ta" | "
     return <div className="w-full overflow-hidden rounded-xl shadow-sm h-11 bg-gray-100 animate-pulse" />;
   }
 
-  const { icon: weatherIcon, en: weatherEn, ta: weatherTa } = weatherInfo(weather.weatherCode);
-  const condition = language === "ta" ? weatherTa : weatherEn;
+  const hour = new Date().getHours();
+  const weatherIcon = getTimeAwareIcon(weather.weatherCode, hour);
+  const conditionLabel = getConditionLabel(weather.weatherCode, hour, language);
   const advice = farmAdvice(weather.weatherCode, language);
   const timeConfig = getTimeConfig();
   const config = getWeatherConfig(weather.weatherCode, timeConfig);
@@ -261,7 +319,7 @@ export default function WeatherWidget({ language = "en" }: { language?: "ta" | "
             {weatherIcon}
           </span>
           <span className="text-sm font-bold text-gray-700">{weather.temperature}°C</span>
-          <span className="text-xs hidden sm:block text-gray-500">{condition}</span>
+          <span className="text-xs hidden sm:block text-gray-500">{conditionLabel}</span>
         </div>
 
         {/* Middle: location with pin animation */}
