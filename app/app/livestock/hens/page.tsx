@@ -17,6 +17,8 @@ import { t } from "../../../lib/labels";
 import { useLang } from "../../../lib/useLang";
 import { isFutureDate, getValidationMessage } from "../../../lib/validation";
 import { ActivityLog } from "../../../lib/activityLog";
+import BuyerAutocomplete from "../../../components/BuyerAutocomplete";
+import { invalidateBuyerCache } from "../../../lib/buyers";
 
 type Hen = {
   id: string;
@@ -298,6 +300,7 @@ export default function HensListPage() {
         console.error("Error saving sale: ", error);
         toast.error(t(lang, "saveFailedMessage"));
       } else {
+        invalidateBuyerCache();
         await ActivityLog.added("Hen Income", `Hen sold: ₹${total}`);
         setSaleModalOpen(false);
         fetchAll();
@@ -871,7 +874,7 @@ export default function HensListPage() {
               </div>
               <div>
                 <label className={labelCls}>{t(lang, "buyerName")}</label>
-                <input type="text" value={saleBuyer} onChange={(e) => setSaleBuyer(e.target.value)} className={inputCls} />
+                <BuyerAutocomplete value={saleBuyer} onChange={setSaleBuyer} className={inputCls} lang={lang} />
               </div>
               <div>
                 <label className={labelCls}>{t(lang, "remarks")}</label>

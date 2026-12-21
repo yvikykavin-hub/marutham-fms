@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { supabase } from "../lib/supabase";
 import { getTractorOilStatus } from "../lib/tractorOilStatus";
 import { calculateCurrentTurn, formatTurnEndTime, formatNextTurnStartTime } from "../lib/motorTurnCalculator";
+import { groupNotifications, type SectionKey } from "../lib/notificationSections";
 
 type Severity = "danger" | "warning" | "info" | "success";
 
@@ -19,13 +20,7 @@ type NotificationItem = {
   urgentMessage?: string;
 };
 
-// Sort: danger first, then warning, then success, then info
-const SEVERITY_ORDER: Record<string, number> = {
-  danger: 0,
-  warning: 1,
-  success: 2,
-  info: 3,
-};
+// Section + severity ordering lives in lib/notificationSections.ts
 
 const daysSince = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / (1000 * 60 * 60 * 24));
 
@@ -437,17 +432,14 @@ export default function NotificationBell({ language = "en" }: { language?: "ta" 
     success: "bg-green-500",
   };
 
-  // Urgent (danger/warning/success/info) items sorted to the top, seasonal
-  // tip(s) always pinned to the bottom regardless of severity.
-  const sortedItems = [...items].sort((a, b) => {
-    const aOrder = SEVERITY_ORDER[a.severity] ?? 3;
-    const bOrder = SEVERITY_ORDER[b.severity] ?? 3;
-    return aOrder - bOrder;
-  });
-  const seasonalItems = sortedItems.filter((n) => n.id.startsWith("seasonal-"));
-  const urgentItems = sortedItems.filter((n) => !n.id.startsWith("seasonal-"));
-  const dangerItems = urgentItems.filter((n) => n.severity === "danger");
-  const nonDangerItems = urgentItems.filter((n) => n.severity !== "danger");
+  // Water/Motor first (whatever the severity), then Urgent, Updates, Tips.
+  const sections = groupNotifications(items);
+  const sectionLabel: Record<SectionKey, { text: string; cls: string }> = {
+    motor: { text: L("💧 Water / Motor", "💧 நீர் / மோட்டார்"), cls: "text-cyan-600 dark:text-cyan-400" },
+    urgent: { text: `⚠️ ${L("Urgent", "அவசரம்")}`, cls: "text-red-500 dark:text-red-400" },
+    updates: { text: L("Updates", "புதுப்பிப்புகள்"), cls: "text-gray-400 dark:text-gray-500" },
+    tips: { text: `💡 ${L("Tips", "குறிப்புகள்")}`, cls: "text-gray-400 dark:text-gray-500" },
+  };
 
   const renderNotificationCard = (item: NotificationItem) => (
     <div
@@ -588,30 +580,13 @@ export default function NotificationBell({ language = "en" }: { language?: "ta" 
             </div>
           ) : (
             <div className="p-2 space-y-1.5">
-              {dangerItems.length > 0 && (
-                <p className="text-xs font-medium text-red-500 dark:text-red-400 px-2 pt-1 pb-0.5">
-                  ⚠️ {L("Urgent", "அவசரம்")}
-                </p>
-              )}
-              {dangerItems.map(renderNotificationCard)}
-
-              {nonDangerItems.length > 0 && (
-                <p className="text-xs font-medium text-gray-400 dark:text-gray-500 px-2 pt-1 pb-0.5">
-                  {L("Updates", "புதுப்பிப்புகள்")}
-                </p>
-              )}
-              {nonDangerItems.map(renderNotificationCard)}
-
-              {urgentItems.length > 0 && seasonalItems.length > 0 && (
-                <div className="border-t border-gray-100 dark:border-slate-700 my-1 mx-2" />
-              )}
-
-              {seasonalItems.length > 0 && (
-                <p className="text-xs font-medium text-gray-400 dark:text-gray-500 px-2 pt-1 pb-0.5">
-                  💡 {L("Tips", "குறிப்புகள்")}
-                </p>
-              )}
-              {seasonalItems.map(renderNotificationCard)}
+              {sections.map((section, i) => (
+                <div key={section.key} className="space-y-1.5" data-testid={`notif-section-${section.key}`}>
+                  {section.key === "tips" && i > 0 && <div className="border-t border-gray-100 dark:border-slate-700 my-1 mx-2" />}
+                  <p className={`text-xs font-medium px-2 pt-1 pb-0.5 ${sectionLabel[section.key].cls}`}>{sectionLabel[section.key].text}</p>
+                  {section.items.map(renderNotificationCard)}
+                </div>
+              ))}
             </div>
           )}
         </div>

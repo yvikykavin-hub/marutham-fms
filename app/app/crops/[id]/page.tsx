@@ -6,6 +6,9 @@ import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import Sidebar from "../../../components/Sidebar";
 import CropRecordSection from "../../../components/CropRecordSection";
+import CollapsibleRecordList from "../../../components/CollapsibleRecordList";
+import BuyerAutocomplete from "../../../components/BuyerAutocomplete";
+import { invalidateBuyerCache } from "../../../lib/buyers";
 import DeleteConfirmDialog from "../../../components/DeleteConfirmDialog";
 import { useDeleteConfirm } from "../../../hooks/useDeleteConfirm";
 import toast from "react-hot-toast";
@@ -393,6 +396,18 @@ const ratePerUnitLabel = (unit: string): { en: string; ta: string } => {
 const inputCls =
   "w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white text-gray-900 placeholder:text-sm placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary";
 const labelCls = "block mb-0.5 text-xs text-gray-600";
+
+// Accessors for CollapsibleRecordList (module-level so their identity is stable).
+const incomeIdOf = (r: IncomeRecord) => r.id;
+const incomeDateOf = (r: IncomeRecord) => r.income_date;
+const incomeAmountOf = (r: IncomeRecord) => Number(r.amount);
+const incomeSearchText = (r: IncomeRecord) =>
+  [r.income_date, r.buyer_name, r.buyer_contact, r.market_name, r.category, r.stage, r.notes].filter(Boolean).join(" ");
+const expenseIdOf = (r: ExpenseRecord) => r.id;
+const expenseDateOf = (r: ExpenseRecord) => r.expense_date;
+const expenseAmountOf = (r: ExpenseRecord) => Number(r.amount);
+const expenseSearchText = (r: ExpenseRecord) =>
+  [r.expense_date, r.vendor_name, r.category, r.stage, r.description, r.notes].filter(Boolean).join(" ");
 
 const num = (v: string | undefined) => parseFloat(v ?? "") || 0;
 
@@ -1528,6 +1543,7 @@ export default function CropDetail() {
 
         fetchGroundnutIncomes();
 
+        invalidateBuyerCache();
         await logCrop("added", "Income", `Groundnut harvest: ₹${total}`);
       }
     } catch (err) {
@@ -1615,6 +1631,7 @@ export default function CropDetail() {
         setBuyerName("");
         setBuyerContact("");
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop("added", "Income", `Coconut income: ₹${netRevenue.toFixed(2)} (${totalCoconutCount} nos)`);
       }
     } catch (err) {
@@ -1651,6 +1668,7 @@ export default function CropDetail() {
       });
       if (error) reportError("Error saving income", error.message);
       else {
+        invalidateBuyerCache();
         await logCrop("added", "Income", `${crop.labelEn} income: ₹${incomeAmount}`);
         setIncomeDate("");
         setIncomeAmount("");
@@ -1696,6 +1714,7 @@ export default function CropDetail() {
         setSugarcaneRatePerTon("");
         setSugarcaneNotes("");
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop("added", "Income", `Sugarcane income: ₹${sugarcaneSaleTotal} (${sugarcaneQuantityTonsNum} t)`);
       }
     } catch (err) {
@@ -1737,6 +1756,7 @@ export default function CropDetail() {
         setElluBuyerName("");
         setElluSaleNotes("");
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop("added", "Income", `Ellu income: ₹${elluSaleTotal} (${elluQuantitySoldNum} kg)`);
       }
     } catch (err) {
@@ -1816,6 +1836,7 @@ export default function CropDetail() {
       else {
         setNellIncomeModalOpen(false);
         fetchNellIncome();
+        invalidateBuyerCache();
         void logCrop(nellEditingIncomeId ? "updated" : "added", "Income", `Rice income: ₹${total}`, nellEditingIncomeId);
       }
     } catch (err) {
@@ -1824,13 +1845,13 @@ export default function CropDetail() {
     setSavingNellIncome(false);
   };
 
-  const deleteNellIncome = (incomeId: string) => {
+  const deleteNellIncome = (incomeIdOf: string) => {
     confirmDelete(async () => {
-      const { error } = await supabase.from("rice_income").delete().eq("id", incomeId);
+      const { error } = await supabase.from("rice_income").delete().eq("id", incomeIdOf);
       if (error) reportError("Error deleting income", error.message);
       else {
         fetchNellIncome();
-        void logCrop("deleted", "Income", "Rice income deleted", incomeId);
+        void logCrop("deleted", "Income", "Rice income deleted", incomeIdOf);
       }
     });
   };
@@ -1882,6 +1903,7 @@ export default function CropDetail() {
       setCuttingNotes("");
       fetchHarvestRecords();
       fetchIncomeRecords();
+      invalidateBuyerCache();
       void logCrop("added", "Crop", `Fodder cutting #${nextCutNumber}: ${cuttingQtyNum} ${cuttingUnit}${incomeError ? "" : ` · ₹${cuttingAmount}`}`);
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1963,6 +1985,7 @@ export default function CropDetail() {
       else {
         setOnionIncomeModalOpen(false);
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop(onionEditingIncomeId ? "updated" : "added", "Income", `Onion sale: ₹${total}`, onionEditingIncomeId);
       }
     } catch (err) {
@@ -2087,6 +2110,7 @@ export default function CropDetail() {
         setKuchiBuyerName("");
         setKuchiSaleNotes("");
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop("added", "Income", `Kuchi kilangu income: ₹${kuchiSaleTotal}`);
       }
     } catch (err) {
@@ -2649,6 +2673,7 @@ export default function CropDetail() {
         setTurmericSaleBuyer("");
         setTurmericSaleNotes("");
         fetchIncomeRecords();
+        invalidateBuyerCache();
         void logCrop("added", "Income", `Turmeric sale: ₹${turmericGrandSaleTotal}`);
       }
     } catch (err) {
@@ -3625,7 +3650,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                        <input type="text" value={buyerName} onChange={(e) => setBuyerName(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={buyerName} onChange={setBuyerName} contact={buyerContact} onContactChange={setBuyerContact} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Contact", "வாங்குபவர் தொடர்பு")}</label>
@@ -3741,7 +3766,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                        <input type="text" value={turmericSaleBuyer} onChange={(e) => setTurmericSaleBuyer(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={turmericSaleBuyer} onChange={setTurmericSaleBuyer} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Remarks", "குறிப்புகள்")}</label>
@@ -3770,7 +3795,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name (Mill/Company)", "வாங்குபவர் (ஆலை/நிறுவனம்)")}</label>
-                        <input type="text" value={sugarcaneBuyerName} onChange={(e) => setSugarcaneBuyerName(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={sugarcaneBuyerName} onChange={setSugarcaneBuyerName} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Quantity (Tons)", "அளவு (டன்)")}</label>
@@ -3815,7 +3840,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                        <input type="text" value={elluBuyerName} onChange={(e) => setElluBuyerName(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={elluBuyerName} onChange={setElluBuyerName} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Notes", "குறிப்பு")}</label>
@@ -3870,7 +3895,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                        <input type="text" value={kuchiBuyerName} onChange={(e) => setKuchiBuyerName(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={kuchiBuyerName} onChange={setKuchiBuyerName} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Notes", "குறிப்பு")}</label>
@@ -3939,7 +3964,7 @@ export default function CropDetail() {
                       </div>
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                        <input type="text" value={incomeBuyer} onChange={(e) => setIncomeBuyer(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={incomeBuyer} onChange={setIncomeBuyer} className={inputCls} lang={lang} />
                       </div>
                       <div>
                         <label className={labelCls}>{L("Notes", "குறிப்பு")}</label>
@@ -4037,9 +4062,17 @@ export default function CropDetail() {
                     </table>
                   </div>
                 ) : (
-                  incomeRecords.length > 0 && (
-                    <div className="mt-3 space-y-1 max-h-48 overflow-y-auto">
-                      {incomeRecords.map((r) => {
+                  <CollapsibleRecordList
+                    records={incomeRecords}
+                    lang={lang}
+                    testId="income-list"
+                    getId={incomeIdOf}
+                    getDate={incomeDateOf}
+                    getAmount={incomeAmountOf}
+                    getSearchText={incomeSearchText}
+                    formatAmount={inr}
+                    totalClassName="text-primary"
+                    renderRow={(r) => {
                         const isExpanded = expandedIncomeIds.has(r.id);
                         const details = incomeDetailRows(r);
                         return (
@@ -4077,9 +4110,8 @@ export default function CropDetail() {
                             )}
                           </div>
                         );
-                      })}
-                    </div>
-                  )
+                    }}
+                  />
                 )}
               </div>
 
@@ -4207,19 +4239,26 @@ export default function CropDetail() {
                       {savingExpense ? "..." : L("Save Expense", "செலவு சேமி")}
                     </button>
 
-                    {expenseRecords.length > 0 && (
-                      <div className="mt-3 space-y-1 max-h-32 overflow-y-auto">
-                        {expenseRecords.map((r) => (
-                          <div key={r.id} className="flex justify-between items-center text-xs text-gray-700 border-b border-gray-100 py-1">
+                    <CollapsibleRecordList
+                      records={expenseRecords}
+                      lang={lang}
+                      testId="expense-list"
+                      getId={expenseIdOf}
+                      getDate={expenseDateOf}
+                      getAmount={expenseAmountOf}
+                      getSearchText={expenseSearchText}
+                      formatAmount={inr}
+                      totalClassName="text-red-600"
+                      renderRow={(r) => (
+                          <div className="flex justify-between items-center text-xs text-gray-700 border-b border-gray-100 py-1">
                             <span className="truncate">{r.expense_date} · {r.category} {r.vendor_name ? `· ${r.vendor_name}` : ""} {r.description ? `· ${r.description}` : ""}</span>
                             <span className="flex items-center gap-1.5 shrink-0">
                               <span className="font-semibold text-red-600">{inr(Number(r.amount))}</span>
                               <button onClick={() => deleteExpenseRecord(r.id)} className="hover:text-danger">🗑️</button>
                             </span>
                           </div>
-                        ))}
-                      </div>
-                    )}
+                      )}
+                    />
                   </>
                 )}
               </div>
@@ -4478,7 +4517,7 @@ export default function CropDetail() {
                       {/* Buyer name */}
                       <div>
                         <label className={labelCls}>{L("Buyer Name", "வாங்கியவர் பெயர்")}</label>
-                        <input type="text" value={groundnutBuyer} onChange={(e) => setGroundnutBuyer(e.target.value)} className={inputCls} />
+                        <BuyerAutocomplete value={groundnutBuyer} onChange={setGroundnutBuyer} contact={groundnutBuyerContact} onContactChange={setGroundnutBuyerContact} className={inputCls} lang={lang} />
                       </div>
 
                       {/* Buyer contact */}
@@ -4808,7 +4847,7 @@ export default function CropDetail() {
                     </div>
                     <div>
                       <label className={labelCls}>{L("Sold To", "விற்றது")}</label>
-                      <input type="text" value={cuttingSoldTo} onChange={(e) => setCuttingSoldTo(e.target.value)} className={inputCls} />
+                      <BuyerAutocomplete value={cuttingSoldTo} onChange={setCuttingSoldTo} className={inputCls} lang={lang} />
                     </div>
                     <div>
                       <label className={labelCls}>{L("Rate per unit (₹)", "யூனிட் விலை (₹)")}</label>
@@ -5169,7 +5208,7 @@ export default function CropDetail() {
               </div>
               <div>
                 <label className={labelCls}>{L("Buyer Name", "வாங்குபவர் பெயர்")}</label>
-                <input type="text" value={onionBuyerName} onChange={(e) => setOnionBuyerName(e.target.value)} className={inputCls} />
+                <BuyerAutocomplete value={onionBuyerName} onChange={setOnionBuyerName} contact={onionContact} onContactChange={setOnionContact} className={inputCls} lang={lang} />
               </div>
               <div>
                 <label className={labelCls}>{L("Buyer Contact Number", "வாங்குபவர் தொடர்பு எண்")}</label>
