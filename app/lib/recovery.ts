@@ -33,8 +33,9 @@ export type RecoveryParams =
 /**
  * Reads whichever recovery token shape the link carries:
  *  - ?token_hash=...&type=recovery  (our email template — works in any browser)
+ *  - #access_token=...&type=recovery (DEFAULT template for our server-side
+ *                                     request: implicit flow, works in any browser)
  *  - ?code=...                      (PKCE; only works in the browser that asked)
- *  - #access_token=...&type=recovery (implicit, e.g. dashboard-sent emails)
  *  - ?error=... / #error=...        (Supabase redirect error, e.g. otp_expired)
  */
 export function parseRecoveryParams(href: string): RecoveryParams {
@@ -59,7 +60,18 @@ export function parseRecoveryParams(href: string): RecoveryParams {
   return { kind: "none" };
 }
 
-type AuthResult = { error: { message: string } | null };
+type AuthResult = { error: { message: string; code?: string; name?: string } | null };
+
+export type RecoveryStatus = "ready" | "invalid" | "wrong_browser";
+
+/** A ?code= (PKCE) link opened somewhere other than the browser that requested it. */
+export function isMissingVerifierError(error: { message: string; code?: string; name?: string }): boolean {
+  return (
+    error.code === "pkce_code_verifier_not_found" ||
+    error.name === "AuthPKCECodeVerifierMissingError" ||
+    /code verifier/i.test(error.message)
+  );
+}
 export type RecoveryAuthClient = {
   getSession: () => Promise<{ data: { session: { user?: { recovery_sent_at?: string | null } } | null } }>;
   verifyOtp: (p: { token_hash: string; type: "recovery" }) => Promise<AuthResult>;
@@ -71,7 +83,8 @@ export type RecoveryAuthClient = {
 const RECOVERY_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Turns the link's token into a session. Returns "ready" or "invalid".
+ * Turns the link's token into a session. Returns "ready", "invalid", or
+ * "wrong_browser" (a PKCE ?code= link without its code verifier here).
  * For ?code= the browser client may already have auto-exchanged it during
  * initialisation (same-browser case), so an existing session is checked first
  * to avoid a second exchange of a single-use code — but only a session that
@@ -81,7 +94,7 @@ const RECOVERY_SESSION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 export async function establishRecoverySession(
   auth: RecoveryAuthClient,
   params: RecoveryParams
-): Promise<"ready" | "invalid"> {
+): Promise<RecoveryStatus> {
   switch (params.kind) {
     case "token_hash": {
       const { error } = await auth.verifyOtp({ token_hash: params.tokenHash, type: "recovery" });
@@ -96,7 +109,8 @@ export async function establishRecoverySession(
       const sentAt = data.session?.user?.recovery_sent_at;
       if (sentAt && Date.now() - new Date(sentAt).getTime() < RECOVERY_SESSION_MAX_AGE_MS) return "ready";
       const { error } = await auth.exchangeCodeForSession(params.code);
-      return error ? "invalid" : "ready";
+      if (!error) return "ready";
+      return isMissingVerifierError(error) ? "wrong_browser" : "invalid";
     }
     default:
       return "invalid";

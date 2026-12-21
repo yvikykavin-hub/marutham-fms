@@ -4,8 +4,9 @@ import { checkRecoveryLimit, recordRecoveryAttempt, RECOVERY_LIMITS } from "../.
 import { anonClient, normaliseIdentifier, resolveRecoveryEmail } from "./shared";
 
 // POST { identifier: username or email }
-// Sends ONE Supabase "Reset Password" email, which (with the template from
-// supabase-migrations/README) carries both a reset link and a 6-digit code.
+// Sends ONE Supabase "Reset Password" email. Requested server-side (no PKCE),
+// so the default template's link lands on /reset-password#access_token=…
+// and works in any browser. With the custom template it also carries a code.
 // Always answers { ok: true } for valid input so the response never reveals
 // whether an account exists.
 export async function POST(req: NextRequest) {

@@ -7,11 +7,14 @@ import {
   RECOVERY_LIMITS,
 } from "../../../../../lib/recoveryRateLimit";
 import { anonClient, normaliseIdentifier, resolveRecoveryEmail } from "../shared";
+import { RECOVERY_OTP_ENABLED } from "../../../../../lib/authFlags";
 
 // POST { identifier, token } — verifies the emailed recovery code server-side
 // (the browser may only know the username, never the email) and hands back a
 // short-lived recovery session, exactly like /api/auth/login does.
 export async function POST(req: NextRequest) {
+  // Code recovery is off until custom SMTP lets the email carry a code.
+  if (!RECOVERY_OTP_ENABLED) return NextResponse.json({ error: "not_found" }, { status: 404 });
   try {
     const ip = getClientIp(req);
     const body = await req.json().catch(() => null);

@@ -42,7 +42,7 @@ export default function NewPasswordForm({ lang }: { lang: "en" | "ta" }) {
       const sessionGone = /session/i.test(updateError.message);
       setError(
         sessionGone
-          ? L("This reset session has expired. Please request a new link or code.", "இந்த மீட்டமைப்பு காலாவதியானது. புதிய இணைப்பு அல்லது குறியீட்டைக் கோரவும்.")
+          ? L("This reset session has expired. Please request a new link.", "இந்த மீட்டமைப்பு காலாவதியானது. புதிய இணைப்பைக் கோரவும்.")
           : /different from the old|same/i.test(updateError.message)
           ? L("New password must be different from the old one.", "புதிய கடவுச்சொல் பழையதிலிருந்து வேறுபட வேண்டும்.")
           : L("Could not update password. Please try again.", "கடவுச்சொல்லை மாற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்.")

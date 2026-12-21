@@ -7,6 +7,7 @@ import { supabase } from "../../lib/supabase";
 import { useLang } from "../../lib/useLang";
 import { isEmail, isUsername, maskEmail } from "../../lib/recovery";
 import NewPasswordForm from "../../components/NewPasswordForm";
+import { RECOVERY_OTP_ENABLED } from "../../lib/authFlags";
 
 type Mode = "link" | "otp";
 type Step = "request" | "sent" | "code" | "password";
@@ -32,7 +33,7 @@ export default function ForgotPasswordPage() {
   // /forgot-password?mode=otp (from an expired link) opens straight in code mode.
   useEffect(() => {
     Promise.resolve().then(() => {
-      if (new URLSearchParams(window.location.search).get("mode") === "otp") setMode("otp");
+      if (RECOVERY_OTP_ENABLED && new URLSearchParams(window.location.search).get("mode") === "otp") setMode("otp");
     });
   }, []);
 
@@ -158,17 +159,21 @@ export default function ForgotPasswordPage() {
             <p className="text-xs text-gray-400 mt-1 mb-4">
               {mode === "otp"
                 ? L("We'll email you a one-time code.", "ஒருமுறை குறியீட்டை மின்னஞ்சல் செய்வோம்.")
-                : L("We'll email you a reset link (it also contains a one-time code).", "மீட்டமைப்பு இணைப்பை மின்னஞ்சல் செய்வோம் (ஒருமுறை குறியீடும் இருக்கும்).")}
+                : RECOVERY_OTP_ENABLED
+                ? L("We'll email you a reset link (it also contains a one-time code).", "மீட்டமைப்பு இணைப்பை மின்னஞ்சல் செய்வோம் (ஒருமுறை குறியீடும் இருக்கும்).")
+                : L("We'll email you a password reset link.", "கடவுச்சொல் மீட்டமைப்பு இணைப்பை மின்னஞ்சல் செய்வோம்.")}
             </p>
             {error && <p role="alert" className="text-red-500 text-xs mb-3">⚠️ {error}</p>}
             <button type="submit" disabled={loading} className={primaryBtn}>
               {loading ? "..." : mode === "otp" ? L("Send Code", "குறியீட்டை அனுப்பு") : L("Send Reset Link", "இணைப்பு அனுப்பு")}
             </button>
+            {RECOVERY_OTP_ENABLED && (
             <div className="text-center mt-3">
               <button type="button" onClick={() => setMode(mode === "otp" ? "link" : "otp")} className={linkBtn} data-testid="toggle-recovery-mode">
                 {mode === "otp" ? L("Send a link instead", "இணைப்பை அனுப்பு") : L("Send code instead", "குறியீட்டை அனுப்பு")}
               </button>
             </div>
+            )}
           </form>
         )}
 
@@ -176,17 +181,26 @@ export default function ForgotPasswordPage() {
           <div className="text-center" data-testid="recovery-sent">
             <div className="text-4xl mb-3">📧</div>
             <p className="text-gray-600 dark:text-gray-300 text-sm">
-              {L(
-                `If an account matches, a reset link and a one-time code were sent to ${destination}.`,
-                `கணக்கு இருந்தால், மீட்டமைப்பு இணைப்பும் ஒருமுறை குறியீடும் ${destination} க்கு அனுப்பப்பட்டன.`
-              )}
+              {RECOVERY_OTP_ENABLED
+                ? L(
+                    `If an account matches, a reset link and a one-time code were sent to ${destination}.`,
+                    `கணக்கு இருந்தால், மீட்டமைப்பு இணைப்பும் ஒருமுறை குறியீடும் ${destination} க்கு அனுப்பப்பட்டன.`
+                  )
+                : L(
+                    `If an account matches, a password reset link was sent to ${destination}.`,
+                    `கணக்கு இருந்தால், கடவுச்சொல் மீட்டமைப்பு இணைப்பு ${destination} க்கு அனுப்பப்பட்டது.`
+                  )}
             </p>
             <p className="text-xs text-gray-400 mt-2">
-              {L("Open the link on this device, or enter the code here. Check spam if it doesn't arrive.", "இந்த சாதனத்தில் இணைப்பைத் திறக்கவும், அல்லது குறியீட்டை இங்கே உள்ளிடவும்.")}
+              {RECOVERY_OTP_ENABLED
+                ? L("Open the link on this device, or enter the code here. Check spam if it doesn't arrive.", "இந்த சாதனத்தில் இணைப்பைத் திறக்கவும், அல்லது குறியீட்டை இங்கே உள்ளிடவும்.")
+                : L("Open the link in the email to set a new password. It works once and expires in about an hour. Check spam if it doesn't arrive.", "மின்னஞ்சலில் உள்ள இணைப்பைத் திறந்து புதிய கடவுச்சொல்லை அமைக்கவும். ஒருமுறை மட்டுமே; சுமார் ஒரு மணி நேரத்தில் காலாவதியாகும். வரவில்லை என்றால் ஸ்பேமைப் பார்க்கவும்.")}
             </p>
-            <button type="button" onClick={() => { setStep("code"); setError(""); }} className={`${primaryBtn} mt-4`}>
-              {L("I have a code", "என்னிடம் குறியீடு உள்ளது")}
-            </button>
+            {RECOVERY_OTP_ENABLED && (
+              <button type="button" onClick={() => { setStep("code"); setError(""); }} className={`${primaryBtn} mt-4`}>
+                {L("I have a code", "என்னிடம் குறியீடு உள்ளது")}
+              </button>
+            )}
             <button type="button" onClick={() => sendEmail("link")} disabled={cooldown > 0 || loading} className={`${linkBtn} mt-3`}>
               {cooldown > 0 ? L(`Resend in ${cooldown}s`, `${cooldown} வி. பிறகு மீண்டும் அனுப்பு`) : L("Resend email", "மீண்டும் அனுப்பு")}
             </button>
@@ -194,7 +208,7 @@ export default function ForgotPasswordPage() {
           </div>
         )}
 
-        {step === "code" && (
+        {RECOVERY_OTP_ENABLED && step === "code" && (
           <form onSubmit={verifyCode} data-testid="recovery-code-step">
             <p className="text-xs text-gray-500 dark:text-gray-400 mb-3 text-center">
               {L(`Code sent to ${destination}.`, `குறியீடு ${destination} க்கு அனுப்பப்பட்டது.`)}

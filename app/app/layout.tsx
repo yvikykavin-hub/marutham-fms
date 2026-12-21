@@ -8,6 +8,7 @@ import PageWrapper from "../components/PageWrapper";
 import OfflineMessage from "../components/OfflineMessage";
 import MotorTurnNotifier from "../components/MotorTurnNotifier";
 import ClearLegacyStorage from "../components/ClearLegacyStorage";
+import RecoveryLinkForwarder from "../components/RecoveryLinkForwarder";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"] });
@@ -41,6 +42,7 @@ export default function RootLayout({
       <body className={`${geist.className} min-h-screen bg-green-50`}>
         <OfflineMessage />
         <ClearLegacyStorage />
+        <RecoveryLinkForwarder />
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="marutham-theme">
           <InactivityTimer />
           <ErrorBoundary>

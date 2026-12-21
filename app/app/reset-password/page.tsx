@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { useLang } from "../../lib/useLang";
-import { parseRecoveryParams, establishRecoverySession } from "../../lib/recovery";
+import { parseRecoveryParams, establishRecoverySession, type RecoveryStatus } from "../../lib/recovery";
+import { RECOVERY_OTP_ENABLED } from "../../lib/authFlags";
 import NewPasswordForm from "../../components/NewPasswordForm";
 
-type Status = "verifying" | "ready" | "invalid";
+type Status = "verifying" | RecoveryStatus;
 
 export default function ResetPasswordPage() {
   const [lang] = useLang();
@@ -51,6 +52,33 @@ export default function ResetPasswordPage() {
 
         {status === "ready" && <NewPasswordForm lang={lang} />}
 
+        {status === "wrong_browser" && (
+          <div className="text-center" data-testid="reset-wrong-browser">
+            <div className="text-4xl mb-3">🌐</div>
+            <p className="text-amber-600 dark:text-amber-400 font-semibold">
+              {L("This link was opened in a different browser", "இந்த இணைப்பு வேறு உலாவியில் திறக்கப்பட்டது")}
+            </p>
+            <p className="text-gray-500 dark:text-gray-400 text-sm mt-2">
+              {L(
+                "Open this link in the same browser where you requested the reset, or request a new link.",
+                "கடவுச்சொல் மீட்டமைப்பைக் கோரிய அதே உலாவியில் இந்த இணைப்பைத் திறக்கவும், அல்லது புதிய இணைப்பைக் கோரவும்."
+              )}
+            </p>
+            <p className="text-xs text-gray-400 mt-2">
+              {L(
+                "Tip: in Gmail, use ⋮ → \"Open in Chrome/Safari\" instead of the built-in viewer.",
+                "குறிப்பு: Gmail-இல் ⋮ → \"Chrome/Safari-இல் திற\" என்பதைப் பயன்படுத்தவும்."
+              )}
+            </p>
+            <Link
+              href="/forgot-password"
+              className="block w-full bg-green-600 hover:bg-green-700 text-white font-medium py-3 rounded-xl text-sm mt-5"
+            >
+              {L("Request a new link", "புதிய இணைப்பைக் கோரு")}
+            </Link>
+          </div>
+        )}
+
         {status === "invalid" && (
           <div className="text-center" data-testid="reset-invalid">
             <div className="text-4xl mb-3">⏰</div>
@@ -59,23 +87,25 @@ export default function ResetPasswordPage() {
             </p>
             <p className="text-gray-500 dark:text-gray-400 text-sm mt-2">
               {L(
-                "Links work once and expire after a while. If you opened it in a different app or browser than the one you requested it from, use the one-time code from the same email instead.",
-                "இணைப்பு ஒருமுறை மட்டுமே வேலை செய்யும். வேறு உலாவியில் திறந்திருந்தால், அதே மின்னஞ்சலில் உள்ள குறியீட்டைப் பயன்படுத்தவும்."
+                "Reset links work only once and expire after a while. Please request a new one.",
+                "மீட்டமைப்பு இணைப்பு ஒருமுறை மட்டுமே வேலை செய்யும்; சிறிது நேரத்தில் காலாவதியாகும். புதியதைக் கோரவும்."
               )}
             </p>
             <div className="flex flex-col gap-2 mt-5">
               <Link
-                href="/forgot-password?mode=otp"
-                className="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-3 rounded-xl text-sm"
-              >
-                {L("Use the code from the email", "மின்னஞ்சல் குறியீட்டைப் பயன்படுத்து")}
-              </Link>
-              <Link
                 href="/forgot-password"
-                className="w-full border border-green-600 text-green-700 dark:text-green-400 font-medium py-3 rounded-xl text-sm"
+                className="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-3 rounded-xl text-sm"
               >
                 {L("Request a new link", "புதிய இணைப்பைக் கோரு")}
               </Link>
+              {RECOVERY_OTP_ENABLED && (
+                <Link
+                  href="/forgot-password?mode=otp"
+                  className="w-full border border-green-600 text-green-700 dark:text-green-400 font-medium py-3 rounded-xl text-sm"
+                >
+                  {L("Use the code from the email", "மின்னஞ்சல் குறியீட்டைப் பயன்படுத்து")}
+                </Link>
+              )}
             </div>
           </div>
         )}
