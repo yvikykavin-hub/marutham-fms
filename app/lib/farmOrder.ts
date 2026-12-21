@@ -60,3 +60,18 @@ export function buildPrefRows(userId: string, order: FarmOrder, now: Date = new 
     ...order.others.map((farm_id, i) => ({ user_id: userId, farm_id, is_favourite: false, sort_order: i, updated_at })),
   ];
 }
+
+/**
+ * Used when farms are refetched while an order change is still waiting to be
+ * saved: keeps the user's current (unsaved) order instead of snapping back to
+ * the database order, drops farms that no longer exist, and places farms the
+ * current order doesn't know yet according to their saved prefs.
+ */
+export function reconcileOrder(current: FarmOrder, defaultOrderIds: string[], prefs: FarmPref[]): FarmOrder {
+  const present = new Set(defaultOrderIds);
+  const favourites = current.favourites.filter((id) => present.has(id));
+  const others = current.others.filter((id) => present.has(id));
+  const known = new Set([...favourites, ...others]);
+  const fresh = orderFarmIds(defaultOrderIds.filter((id) => !known.has(id)), prefs);
+  return { favourites: [...favourites, ...fresh.favourites], others: [...others, ...fresh.others] };
+}

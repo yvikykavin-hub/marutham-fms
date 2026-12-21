@@ -24,7 +24,7 @@ import { ActivityLog } from "../lib/activityLog";
 import { getValidationMessage } from "../lib/validation";
 import { supabase } from "../lib/supabase";
 import { useLang } from "../lib/useLang";
-import { orderFarmIds, toggleFavourite, buildPrefRows, type FarmOrder, type FarmPref } from "../lib/farmOrder";
+import { orderFarmIds, reconcileOrder, toggleFavourite, buildPrefRows, type FarmOrder, type FarmPref } from "../lib/farmOrder";
 
 const farmGradients = [
   "from-green-50 to-emerald-50 border-green-100 dark:from-green-900/20 dark:to-emerald-900/20 dark:border-green-800/40",
@@ -45,14 +45,31 @@ type Farm = {
   has_motor: boolean;
 };
 
-type FarmCardLabels = { well: string; motor: string; yes: string; no: string; acres: string; del: string; fav: string; unfav: string; drag: string };
+type FarmCardLabels = {
+  well: string;
+  motor: string;
+  yes: string;
+  no: string;
+  acres: string;
+  crops: (n: number) => string;
+  del: string;
+  fav: string;
+  unfav: string;
+  drag: string;
+};
 
-// One draggable farm row. Dragging starts only from the ⋮⋮ handle (touch-action:
-// none there), so swiping anywhere else on the card still scrolls the page.
+// One draggable farm row.
+// - Dragging starts ONLY from the ⋮⋮ handle. The handle is a sibling of the
+//   <Link>, never inside it, so a press on it can't turn into navigation,
+//   text selection or a native link drag (which is what made mouse drags
+//   "do nothing" when the press landed a few px off the old 24px handle).
+// - touch-action: none on the handle only; the card itself is pan-y so
+//   vertical swipes always scroll.
 function FarmCard({
   farm,
   index,
   isFavourite,
+  cropsCount,
   labels,
   onToggleFavourite,
   onDelete,
@@ -61,88 +78,111 @@ function FarmCard({
   farm: Farm;
   index: number;
   isFavourite: boolean;
+  cropsCount: number;
   labels: FarmCardLabels;
   onToggleFavourite: (e: React.MouseEvent, farm: Farm) => void;
   onDelete: (e: React.MouseEvent, farm: Farm) => void;
   onDrop: () => void;
 }) {
   const controls = useDragControls();
+  const [dragging, setDragging] = useState(false);
+  // Timestamp of the last drop — a click arriving right after it is the tail
+  // of the drag gesture, not a tap, and must not open the farm.
+  const droppedAtRef = useRef(0);
+
   return (
     <Reorder.Item
       as="div"
       value={farm.id}
       dragListener={false}
       dragControls={controls}
-      onDragEnd={onDrop}
+      onDragStart={() => {
+        setDragging(true);
+        document.body.style.cursor = "grabbing";
+      }}
+      onDragEnd={() => {
+        setDragging(false);
+        document.body.style.cursor = "";
+        droppedAtRef.current = Date.now();
+        onDrop();
+      }}
       data-testid="farm-card"
       data-farm-id={farm.id}
-      className="relative"
-      whileDrag={{ scale: 1.02, zIndex: 10 }}
+      className="relative rounded-2xl"
+      style={{ touchAction: "pan-y" }}
+      whileDrag={{ scale: 1.02, zIndex: 20, boxShadow: "0 12px 28px rgba(0, 0, 0, 0.18)" }}
     >
-      <Link href={`/farms/${farm.id}`} draggable={false}>
-        <div className={`relative overflow-hidden flex flex-wrap justify-between items-center gap-2 p-3 rounded-2xl border bg-gradient-to-br ${farmGradients[index % farmGradients.length]} hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer active:scale-[0.99] group`}>
+      <button
+        type="button"
+        aria-label={labels.drag}
+        title={labels.drag}
+        data-testid="farm-drag-handle"
+        onPointerDown={(e) => {
+          e.preventDefault(); // no focus ring / text selection on press
+          controls.start(e);
+        }}
+        // A downward drag at the top of the list would otherwise also be read
+        // as pull-to-refresh.
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
+        style={{ touchAction: "none" }}
+        className={`absolute left-0 top-0 bottom-0 z-10 w-10 flex items-center justify-center rounded-l-2xl text-sm leading-none select-none text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors ${
+          dragging ? "cursor-grabbing" : "cursor-grab"
+        }`}
+      >
+        ⋮⋮
+      </button>
+      <Link
+        href={`/farms/${farm.id}`}
+        draggable={false}
+        onDragStart={(e) => e.preventDefault()}
+        onClick={(e) => {
+          if (Date.now() - droppedAtRef.current < 400) e.preventDefault();
+        }}
+        className="block"
+      >
+        <div
+          className={`relative overflow-hidden flex items-center gap-2 sm:gap-3 pl-10 pr-1 sm:pr-3 py-3 rounded-2xl border bg-gradient-to-br ${farmGradients[index % farmGradients.length]} transition-shadow duration-200 sm:hover:shadow-md cursor-pointer`}
+        >
           <span className={`absolute left-0 top-0 bottom-0 w-1 ${farmAccentColors[index % farmAccentColors.length]}`} />
-          <div className="flex items-center gap-3 min-w-0">
-            <span
-              role="button"
-              tabIndex={-1}
-              aria-label={labels.drag}
-              title={labels.drag}
-              data-testid="farm-drag-handle"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                controls.start(e);
-              }}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-              }}
-              // A downward drag at scroll-top would otherwise also be read as
-              // pull-to-refresh, which shifts the list and refetches mid-drag.
-              onTouchStart={(e) => e.stopPropagation()}
-              onTouchMove={(e) => e.stopPropagation()}
-              onTouchEnd={(e) => e.stopPropagation()}
-              style={{ touchAction: "none" }}
-              className="-ml-1 w-6 min-h-[44px] flex items-center justify-center text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing select-none shrink-0 text-base leading-none"
-            >
-              ⋮⋮
-            </span>
-            <div className="w-8 h-8 bg-white/70 dark:bg-slate-800/60 rounded-xl flex items-center justify-center text-lg transition shrink-0">
-              🌳
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-semibold text-sm text-primary truncate">{farm.name}</h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
-                {labels.well}: {farm.has_well ? labels.yes : labels.no} &nbsp;|&nbsp;
-                {labels.motor}: {farm.has_motor ? labels.yes : labels.no}
-              </p>
-            </div>
+          <div className="w-7 h-7 sm:w-8 sm:h-8 bg-white/70 dark:bg-slate-800/60 rounded-xl flex items-center justify-center text-base sm:text-lg shrink-0">
+            🌳
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <div className="text-right">
-              <span className="text-primary text-xs">{farm.total_area}</span>
-              <span className="text-primary text-xs ml-1">{labels.acres}</span>
-            </div>
-            <button
-              onClick={(e) => onToggleFavourite(e, farm)}
-              title={isFavourite ? labels.unfav : labels.fav}
-              aria-label={isFavourite ? labels.unfav : labels.fav}
-              aria-pressed={isFavourite}
-              data-testid="farm-favourite"
-              className={`min-h-[44px] min-w-[36px] flex items-center justify-center text-lg shrink-0 transition-transform active:scale-90 ${
-                isFavourite ? "text-amber-400" : "text-gray-300 dark:text-gray-600 hover:text-amber-300"
-              }`}
-            >
-              {isFavourite ? "★" : "☆"}
-            </button>
-            <button
-              onClick={(e) => onDelete(e, farm)}
-              title={labels.del}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-400 hover:text-red-600 text-xs font-medium shrink-0 transition-colors"
-            >
-              🗑️
-            </button>
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold text-sm text-primary truncate leading-5">{farm.name}</h3>
+            <p className="text-xs text-gray-600 dark:text-gray-400 truncate leading-4" data-testid="farm-meta">
+              <span className="sm:hidden">
+                {farm.total_area} {labels.acres} ·{" "}
+              </span>
+              {labels.crops(cropsCount)} · {labels.well}: {farm.has_well ? labels.yes : labels.no} · {labels.motor}:{" "}
+              {farm.has_motor ? labels.yes : labels.no}
+            </p>
           </div>
+          <div className="hidden sm:block text-right shrink-0">
+            <span className="text-primary text-xs">{farm.total_area}</span>
+            <span className="text-primary text-xs ml-1">{labels.acres}</span>
+          </div>
+          <button
+            onClick={(e) => onToggleFavourite(e, farm)}
+            title={isFavourite ? labels.unfav : labels.fav}
+            aria-label={isFavourite ? labels.unfav : labels.fav}
+            aria-pressed={isFavourite}
+            data-testid="farm-favourite"
+            className={`min-h-[40px] min-w-[40px] flex items-center justify-center text-base sm:text-lg shrink-0 transition-transform active:scale-90 ${
+              isFavourite ? "text-amber-400" : "text-gray-300 dark:text-gray-600 hover:text-amber-300"
+            }`}
+          >
+            {isFavourite ? "★" : "☆"}
+          </button>
+          <button
+            onClick={(e) => onDelete(e, farm)}
+            title={labels.del}
+            aria-label={labels.del}
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center text-red-400 hover:text-red-600 text-xs font-medium shrink-0 transition-colors"
+          >
+            🗑️
+          </button>
         </div>
       </Link>
     </Reorder.Item>
@@ -175,6 +215,9 @@ export default function Dashboard() {
   const orderRef = useRef<FarmOrder>({ favourites: [], others: [] });
   const lastSavedRef = useRef<FarmOrder>({ favourites: [], others: [] });
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const [cropsByFarm, setCropsByFarm] = useState<Record<string, number>>({});
 
   const applyOrder = (next: FarmOrder) => {
     orderRef.current = next;
@@ -186,9 +229,11 @@ export default function Dashboard() {
     const snapshot = orderRef.current;
     const userId = userIdRef.current;
     if (!userId) return;
+    savingRef.current = true;
     const { error } = await supabase
       .from("user_farm_prefs")
       .upsert(buildPrefRows(userId, snapshot), { onConflict: "user_id,farm_id" });
+    savingRef.current = false;
     if (error) {
       console.error("Saving farm order failed:", error.message);
       toast.error(lang === "ta" ? "வரிசையை சேமிக்க முடியவில்லை" : "Could not save farm order", { id: "farm-order" });
@@ -209,12 +254,21 @@ export default function Dashboard() {
     saveTimerRef.current = setTimeout(() => void persistOrderRef.current(), 500);
   };
 
-  const fetchFarms = async () => {
-    setLoading(true);
-    const [{ data, error }, { data: userData }] = await Promise.all([
+  // silent: refresh in place (pull-to-refresh) instead of swapping the list
+  // for a skeleton, which made the page jump.
+  const fetchFarms = async ({ silent = false }: { silent?: boolean } = {}) => {
+    if (!silent) setLoading(true);
+    const [{ data, error }, { data: userData }, { data: activeCrops }] = await Promise.all([
       supabase.from("farms").select("*").order("created_at", { ascending: false }),
       supabase.auth.getUser(),
+      // Same "active" definition as the Active Crops stat.
+      supabase.from("cultivations").select("farm_id").is("end_date", null),
     ]);
+    const counts: Record<string, number> = {};
+    (activeCrops ?? []).forEach((c: { farm_id: string }) => {
+      counts[c.farm_id] = (counts[c.farm_id] ?? 0) + 1;
+    });
+    setCropsByFarm(counts);
     const userId = userData.user?.id ?? null;
     userIdRef.current = userId;
 
@@ -230,11 +284,15 @@ export default function Dashboard() {
 
     if (!error && data) {
       setFarms(data);
-      const next = orderFarmIds(data.map((f: Farm) => f.id), prefs);
-      lastSavedRef.current = next;
-      applyOrder(next);
+      const ids = data.map((f: Farm) => f.id);
+      const saved = orderFarmIds(ids, prefs);
+      lastSavedRef.current = saved;
+      // A drag/star still waiting for (or in) its debounced save must not be
+      // overwritten by the database order — that snapped the list back.
+      const pending = saveTimerRef.current !== null || savingRef.current;
+      applyOrder(pending ? reconcileOrder(orderRef.current, ids, prefs) : saved);
     }
-    setLoading(false);
+    if (!silent) setLoading(false);
   };
 
   const handleToggleFavourite = (e: React.MouseEvent, farm: Farm) => {
@@ -370,6 +428,7 @@ export default function Dashboard() {
     yes: t.yes,
     no: t.no,
     acres: t.acres,
+    crops: (n: number) => (lang === "ta" ? `${n} பயிர்${n === 1 ? "" : "கள்"}` : `${n} crop${n === 1 ? "" : "s"}`),
     del: lang === "ta" ? "நீக்கு" : "Delete",
     fav: lang === "ta" ? "பிடித்தவையில் சேர்" : "Add to favourites",
     unfav: lang === "ta" ? "பிடித்தவையிலிருந்து நீக்கு" : "Remove from favourites",
@@ -380,12 +439,15 @@ export default function Dashboard() {
     <div className="flex h-screen overflow-hidden bg-page">
       <Sidebar lang={lang} setLang={setLang} />
 
-      <main className="flex-1 p-3 overflow-y-auto overflow-x-hidden flex flex-col pb-20">
+      {/* layoutScroll: framer measures the farm list relative to this scroller,
+          so Reorder's layout animations never use stale, scroll-shifted boxes. */}
+      <motion.main ref={mainRef} layoutScroll className="flex-1 p-3 overflow-y-auto overflow-x-hidden flex flex-col pb-20">
         <PullToRefresh
           onRefresh={async () => {
-            await Promise.all([fetchFarms(), fetchActiveCropsCount()]);
+            await Promise.all([fetchFarms({ silent: true }), fetchActiveCropsCount()]);
           }}
           language={lang}
+          scrollRef={mainRef}
         >
         <div className="max-w-6xl mx-auto w-full flex flex-col gap-3">
 
@@ -575,6 +637,7 @@ export default function Dashboard() {
                         values={order[group]}
                         onReorder={(ids: string[]) => applyOrder({ ...orderRef.current, [group]: ids })}
                         className="space-y-2"
+                        style={{ touchAction: "pan-y" }}
                       >
                         {order[group].map((farmId) => {
                           const farm = farmById.get(farmId);
@@ -586,6 +649,7 @@ export default function Dashboard() {
                               farm={farm}
                               index={i}
                               isFavourite={group === "favourites"}
+                              cropsCount={cropsByFarm[farm.id] ?? 0}
                               labels={cardLabels}
                               onToggleFavourite={handleToggleFavourite}
                               onDelete={deleteFarm}
@@ -605,7 +669,7 @@ export default function Dashboard() {
 
         </div>
         </PullToRefresh>
-      </main>
+      </motion.main>
 
       {/* Add Farm Modal */}
       <AnimatePresence>

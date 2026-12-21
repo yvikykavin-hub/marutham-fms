@@ -6,24 +6,41 @@ interface Props {
   onRefresh: () => Promise<void>;
   children: React.ReactNode;
   language?: string;
+  /**
+   * The element that actually scrolls. Pages whose content scrolls inside an
+   * overflow container (not the window) must pass it — otherwise
+   * window.scrollY is always 0 and every downward swipe mid-list is treated
+   * as a pull. Omitted = previous behaviour (window scroll).
+   */
+  scrollRef?: React.RefObject<HTMLElement | null>;
 }
 
-export default function PullToRefresh({ onRefresh, children, language = "en" }: Props) {
+export default function PullToRefresh({ onRefresh, children, language = "en", scrollRef }: Props) {
   const [pullDistance, setPullDistance] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const startY = useRef(0);
   const threshold = 70;
 
+  const atTop = () => (scrollRef ? (scrollRef.current?.scrollTop ?? 0) <= 0 : window.scrollY === 0);
+
   const onTouchStart = (e: React.TouchEvent) => {
-    if (window.scrollY === 0) {
+    if (atTop()) {
       startY.current = e.touches[0].clientY;
+    } else if (scrollRef) {
+      startY.current = 0;
     }
   };
 
   const onTouchMove = (e: React.TouchEvent) => {
     if (!startY.current) return;
+    if (scrollRef && !atTop()) {
+      // The list scrolled under the finger — this is a scroll, not a pull.
+      startY.current = 0;
+      if (pullDistance !== 0) setPullDistance(0);
+      return;
+    }
     const dist = e.touches[0].clientY - startY.current;
-    if (dist > 0 && window.scrollY === 0) {
+    if (dist > 0 && atTop()) {
       setPullDistance(Math.min(dist * 0.4, threshold));
     }
   };
