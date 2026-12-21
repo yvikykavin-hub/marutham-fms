@@ -10,6 +10,7 @@ import { useDeleteConfirm } from "../../../../hooks/useDeleteConfirm";
 import { supabase } from "../../../../lib/supabase";
 import { t } from "../../../../lib/labels";
 import { useLang } from "../../../../lib/useLang";
+import { ActivityLog } from "../../../../lib/activityLog";
 import { isFutureDate, isDateAfter, getValidationMessage } from "../../../../lib/validation";
 
 type Goat = {
@@ -136,6 +137,7 @@ export default function GoatDetailPage() {
       } else {
         setEditingOverview(false);
         fetchGoat();
+        void ActivityLog.updated("Animal", `Goat updated: ${ovForm.name.trim() || "unnamed"}`, id);
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -152,6 +154,7 @@ export default function GoatDetailPage() {
       toast.error(t(lang, "couldNotDelete"));
     } else {
       toast.success(t(lang, "deletedSuccessfully"));
+      void ActivityLog.deleted("Animal", `Goat deleted: ${ovForm.name.trim() || "unnamed"}`, id);
       router.push("/livestock/goats");
     }
     });

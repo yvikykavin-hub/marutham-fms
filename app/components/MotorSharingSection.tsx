@@ -8,6 +8,7 @@ import { getValidationMessage } from "../lib/validation";
 import { calculateCurrentTurn, formatTurnEndTime, formatNextTurnStartTime, generateSchedule } from "../lib/motorTurnCalculator";
 import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import { useDeleteConfirm } from "../hooks/useDeleteConfirm";
+import { ActivityLog } from "../lib/activityLog";
 
 interface Partner {
   id?: string;
@@ -172,6 +173,7 @@ const MotorSharingSection = forwardRef<MotorSharingSectionHandle, { farmId: stri
         setNewPartnerPhone("");
         setNewPartnerDays(2);
         fetchMotorSharing();
+        void ActivityLog.added("Motor Sharing", `Sharing partner added: ${newPartnerName.trim()}`, { farmId });
       } else {
         console.error("Error adding partner:", error);
         toast.error(language === "ta" ? "சேர்க்க முடியவில்லை" : "Could not add partner");
@@ -179,10 +181,17 @@ const MotorSharingSection = forwardRef<MotorSharingSectionHandle, { farmId: stri
     };
 
     const removePartner = (id: string) => {
+      const target = partners.find((p) => p.id === id);
       confirmDelete(async () => {
-        await supabase.from("motor_sharing_neighbors").delete().eq("id", id);
+        const { error } = await supabase.from("motor_sharing_neighbors").delete().eq("id", id);
+        if (error) {
+          console.error("Error removing partner:", error);
+          toast.error(language === "ta" ? "நீக்க முடியவில்லை" : "Could not remove partner");
+          return;
+        }
         toast.success(language === "ta" ? "நீக்கப்பட்டது!" : "Removed!");
         fetchMotorSharing();
+        void ActivityLog.deleted("Motor Sharing", `Sharing partner removed: ${target?.partner_name ?? ""}`, { farmId, recordId: id });
       });
     };
 

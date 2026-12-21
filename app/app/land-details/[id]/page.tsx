@@ -366,7 +366,7 @@ export default function LandDetailPage() {
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
         showToast(L("Saved!", "சேமிக்கப்பட்டது!"));
-        await ActivityLog.updated("Land Details", `Land updated: ${name.trim()}`);
+        await ActivityLog.updated("Land Details", `Land updated: ${name.trim()}`, { farmId: id, farmName: name.trim() });
         fetchFarm();
       }
     } catch (err) {
@@ -399,7 +399,7 @@ export default function LandDetailPage() {
       } else {
         await motorSharingRef.current?.save();
         showToast(L("Saved!", "சேமிக்கப்பட்டது!"));
-        await ActivityLog.updated("Motor Sharing", `Motor sharing updated: ${name.trim()}`);
+        await ActivityLog.updated("Motor Sharing", `Water & motor updated: ${name.trim()}`, { farmId: id, farmName: name.trim() });
         fetchFarm();
       }
     } catch (err) {
@@ -425,6 +425,7 @@ export default function LandDetailPage() {
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
         showToast(L("Saved!", "சேமிக்கப்பட்டது!"));
+        void ActivityLog.updated("Land Details", `Soil & irrigation updated: ${name.trim()}`, { farmId: id, farmName: name.trim() });
         fetchFarm();
       }
     } catch (err) {
@@ -446,6 +447,7 @@ export default function LandDetailPage() {
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
         showToast(L("Saved!", "சேமிக்கப்பட்டது!"));
+        void ActivityLog.updated("Land Details", `Location link updated: ${name.trim()}`, { farmId: id, farmName: name.trim() });
         fetchFarm();
       }
     } catch (err) {
@@ -484,6 +486,7 @@ export default function LandDetailPage() {
       } else {
         setDrawingModalOpen(false);
         fetchDrawings();
+        void ActivityLog.added("Land Document", `Drawing: ${drawingTitle.trim()}`, { farmId: id, farmName: name.trim() });
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -498,6 +501,10 @@ export default function LandDetailPage() {
       if (!error) {
         toast.success(L("Deleted!", "நீக்கப்பட்டது!"));
         fetchDrawings();
+        void ActivityLog.deleted("Land Document", "Drawing deleted", { farmId: id, farmName: name.trim(), recordId: drawingId });
+      } else {
+        console.error("Error deleting drawing:", error);
+        toast.error(L("Could not delete. Please try again.", "நீக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       }
     });
   };
@@ -532,7 +539,7 @@ export default function LandDetailPage() {
         console.error("Error saving document:", error);
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
-        await ActivityLog.added("Land Document", `Document: ${docTitle.trim()} (${docType})`);
+        await ActivityLog.added("Land Document", `Document: ${docTitle.trim()} (${docType})`, { farmId: id, farmName: name.trim() });
         setDocumentModalOpen(false);
         fetchDocuments();
       }
@@ -549,7 +556,7 @@ export default function LandDetailPage() {
       const { error } = await supabase.from("land_documents").delete().eq("id", documentId);
       if (!error) {
         toast.success(L("Deleted!", "நீக்கப்பட்டது!"));
-        await ActivityLog.deleted("Land Document", `Document deleted: ${target?.title ?? ""}`);
+        await ActivityLog.deleted("Land Document", `Document deleted: ${target?.title ?? ""}`, { farmId: id, farmName: name.trim(), recordId: documentId });
         fetchDocuments();
       }
     });

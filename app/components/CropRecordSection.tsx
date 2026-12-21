@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "../lib/supabase";
 import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import { useDeleteConfirm } from "../hooks/useDeleteConfirm";
+import { logActivity, type ActivityContext } from "../lib/activityLog";
 
 export type CropFieldOption = { value: string; en: string; ta: string };
 
@@ -33,6 +34,8 @@ type Props = {
   fields: CropField[]; // all columns in display/input order, excluding notes
   hasNotes?: boolean;
   onChanged?: () => void;
+  /** Farm/crop context written with Activity Log rows for this section. */
+  logContext?: ActivityContext;
 };
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
@@ -58,6 +61,7 @@ export default function CropRecordSection({
   fields,
   hasNotes = true,
   onChanged,
+  logContext,
 }: Props) {
   const L = (en: string, ta: string) => (lang === "ta" ? ta : en);
 
@@ -169,6 +173,12 @@ export default function CropRecordSection({
         setModalOpen(false);
         fetchRecords();
         onChanged?.();
+        const costField = fields.find((f) => f.isCost);
+        const cost = costField ? Number(payload[costField.key] ?? 0) : null;
+        void logActivity(editingId ? "updated" : "added", "Crop", `${titleEn}${cost != null ? `: ₹${cost}` : ""}`, {
+          ...logContext,
+          recordId: editingId ?? null,
+        });
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -186,6 +196,7 @@ export default function CropRecordSection({
     } else {
       fetchRecords();
       onChanged?.();
+      void logActivity("deleted", "Crop", `${titleEn} record deleted`, { ...logContext, recordId: id });
     }
     });
   };

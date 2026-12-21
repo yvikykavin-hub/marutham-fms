@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
@@ -8,8 +8,26 @@ import PullToRefresh from "../../components/PullToRefresh";
 import { SkeletonList } from "../../components/Skeleton";
 import { supabase } from "../../lib/supabase";
 import { useLang } from "../../lib/useLang";
+import DeleteConfirmDialog from "../../components/DeleteConfirmDialog";
+import { useDeleteConfirm } from "../../hooks/useDeleteConfirm";
+import { istPeriodStart, formatIST, type ActivityPeriod } from "../../lib/istTime";
 
-const MAX_LOG_ENTRIES = 50;
+const PAGE_SIZE = 50;
+// "Clear old logs" is a manual, confirmed action — nothing is ever deleted
+// automatically on page load.
+const CLEAR_OLDER_THAN_DAYS = 90;
+
+const CROP_OPTIONS: { value: string; en: string; ta: string }[] = [
+  { value: "coconut", en: "Coconut", ta: "தேங்காய்" },
+  { value: "sugarcane", en: "Sugarcane", ta: "கரும்பு" },
+  { value: "turmeric", en: "Turmeric", ta: "மஞ்சள்" },
+  { value: "ellu", en: "Ellu", ta: "எள்ளு" },
+  { value: "kuchi_kilangu", en: "Kuchi Kilangu", ta: "குச்சிக்கிழங்கு" },
+  { value: "onion", en: "Onion", ta: "வெங்காயம்" },
+  { value: "fodder_corn", en: "Fodder Corn", ta: "மக்காச்சோளம்" },
+  { value: "nell", en: "Nell (Rice)", ta: "நெல்" },
+  { value: "groundnut", en: "Groundnut", ta: "நிலக்கடலை" },
+];
 
 type ActivityLogRow = {
   id: string;
@@ -20,6 +38,12 @@ type ActivityLogRow = {
   description: string;
   record_id: string | null;
   created_at: string;
+  // Added by the 2026 improvements migration — null on older rows.
+  farm_id?: string | null;
+  cultivation_id?: string | null;
+  crop_type?: string | null;
+  farm_name?: string | null;
+  crop_name?: string | null;
 };
 
 export default function ActivityPage() {
@@ -34,68 +58,100 @@ export default function ActivityPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [filterFarm, setFilterFarm] = useState("all");
+  const [filterCrop, setFilterCrop] = useState("all");
+  const [farmOptions, setFarmOptions] = useState<{ id: string; name: string }[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const { isOpen: deleteOpen, confirmDelete, handleConfirm: handleDeleteConfirm, handleCancel: handleDeleteCancel } = useDeleteConfirm();
+  // Only the latest request may write state — rapid filter changes otherwise
+  // let a slow, stale response overwrite the newer one.
+  const requestSeq = useRef(0);
 
-  const cleanupOldLogs = async () => {
-    const { count } = await supabase.from("activity_logs").select("*", { count: "exact", head: true });
-    if (!count || count <= MAX_LOG_ENTRIES) return;
-
-    // The Nth-newest row's created_at is the cutoff — everything older gets deleted.
-    const { data: cutoff } = await supabase
-      .from("activity_logs")
-      .select("created_at")
-      .order("created_at", { ascending: false })
-      .range(MAX_LOG_ENTRIES - 1, MAX_LOG_ENTRIES - 1)
-      .single();
-    if (!cutoff) return;
-
-    const { error } = await supabase.from("activity_logs").delete().lt("created_at", cutoff.created_at);
-    if (error) console.error("Activity log cleanup failed:", error);
-  };
-
-  // Keeps the table from growing forever — runs once per page load, before
-  // the first fetch, so a freshly-trimmed table is what gets displayed.
   useEffect(() => {
-    cleanupOldLogs();
+    supabase
+      .from("farms")
+      .select("id, name")
+      .order("name")
+      .then(({ data, error }) => {
+        if (error) console.error("Could not load farms for filter:", error.message);
+        else if (data) setFarmOptions(data);
+      });
   }, []);
 
-  useEffect(() => {
-    fetchLogs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterUser, filterModule, filterDate]);
+  const buildQuery = () => {
+    let query = supabase.from("activity_logs").select("*").order("created_at", { ascending: false }).order("id", { ascending: false });
+    if (filterUser !== "all") query = query.eq("username", filterUser);
+    if (filterModule !== "all") query = query.eq("module", filterModule);
+    if (filterFarm !== "all") query = query.eq("farm_id", filterFarm);
+    if (filterCrop !== "all") query = query.eq("crop_type", filterCrop);
+    if (filterDate !== "all") query = query.gte("created_at", istPeriodStart(filterDate as ActivityPeriod).toISOString());
+    return query;
+  };
 
   const fetchLogs = async (isRefresh = false) => {
+    const seq = ++requestSeq.current;
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setSelectedIds([]);
     setSelectMode(false);
 
-    let query = supabase.from("activity_logs").select("*").order("created_at", { ascending: false }).limit(MAX_LOG_ENTRIES);
-
-    if (filterUser !== "all") {
-      query = query.eq("username", filterUser);
+    // Fetch one extra row to know whether a "Load more" page exists.
+    const { data, error } = await buildQuery().range(0, PAGE_SIZE);
+    if (seq !== requestSeq.current) return;
+    if (error) {
+      console.error("Could not load activity logs:", error.message);
+      toast.error(L("Could not load activity. Pull to retry.", "செயல்பாட்டை ஏற்ற முடியவில்லை."));
+    } else if (data) {
+      setLogs(data.slice(0, PAGE_SIZE));
+      setHasMore(data.length > PAGE_SIZE);
     }
-    if (filterModule !== "all") {
-      query = query.eq("module", filterModule);
-    }
-    if (filterDate === "today") {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      query = query.gte("created_at", today.toISOString());
-    } else if (filterDate === "week") {
-      const week = new Date();
-      week.setDate(week.getDate() - 7);
-      query = query.gte("created_at", week.toISOString());
-    } else if (filterDate === "month") {
-      const month = new Date();
-      month.setDate(month.getDate() - 30);
-      query = query.gte("created_at", month.toISOString());
-    }
-
-    const { data } = await query;
-    if (data) setLogs(data);
 
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
+  };
+
+  useEffect(() => {
+    // Microtask: fetchLogs sets state before its first await (lint pattern).
+    Promise.resolve().then(() => fetchLogs());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterUser, filterModule, filterDate, filterFarm, filterCrop]);
+
+  const loadMore = async () => {
+    const seq = requestSeq.current;
+    setLoadingMore(true);
+    const from = logs.length;
+    const { data, error } = await buildQuery().range(from, from + PAGE_SIZE);
+    if (seq === requestSeq.current) {
+      if (error) {
+        console.error("Could not load more activity logs:", error.message);
+        toast.error(L("Could not load more.", "மேலும் ஏற்ற முடியவில்லை."));
+      } else if (data) {
+        setLogs((prev) => {
+          const seen = new Set(prev.map((l) => l.id));
+          return [...prev, ...data.slice(0, PAGE_SIZE).filter((l) => !seen.has(l.id))];
+        });
+        setHasMore(data.length > PAGE_SIZE);
+      }
+    }
+    setLoadingMore(false);
+  };
+
+  const clearOldLogs = () => {
+    confirmDelete(async () => {
+      setClearing(true);
+      const cutoff = new Date(Date.now() - CLEAR_OLDER_THAN_DAYS * 86400000).toISOString();
+      const { error, count } = await supabase.from("activity_logs").delete({ count: "exact" }).lt("created_at", cutoff);
+      setClearing(false);
+      if (error) {
+        console.error("Clear old logs failed:", error.message);
+        toast.error(L("Could not clear old logs.", "பழைய பதிவுகளை நீக்க முடியவில்லை."));
+        return;
+      }
+      toast.success(L(`${count ?? 0} old entries cleared`, `${count ?? 0} பழைய பதிவுகள் நீக்கப்பட்டன`));
+      fetchLogs(true);
+    });
   };
 
   const toggleSelectAll = () => {
@@ -106,20 +162,23 @@ export default function ActivityPage() {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   };
 
-  const deleteSelected = async () => {
+  const deleteSelected = () => {
     if (selectedIds.length === 0) return;
+    const ids = [...selectedIds];
+    confirmDelete(async () => {
+      const { error } = await supabase.from("activity_logs").delete().in("id", ids);
 
-    const { error } = await supabase.from("activity_logs").delete().in("id", selectedIds);
+      if (error) {
+        console.error("Activity log delete failed:", error.message);
+        toast.error(L("Delete failed. Try again.", "நீக்க முடியவில்லை."));
+        return;
+      }
 
-    if (error) {
-      toast.error(L("Delete failed. Try again.", "நீக்க முடியவில்லை."));
-      return;
-    }
-
-    setLogs((prev) => prev.filter((l) => !selectedIds.includes(l.id)));
-    toast.success(L(`${selectedIds.length} entries deleted`, `${selectedIds.length} பதிவுகள் நீக்கப்பட்டன`));
-    setSelectedIds([]);
-    setSelectMode(false);
+      setLogs((prev) => prev.filter((l) => !ids.includes(l.id)));
+      toast.success(L(`${ids.length} entries deleted`, `${ids.length} பதிவுகள் நீக்கப்பட்டன`));
+      setSelectedIds([]);
+      setSelectMode(false);
+    });
   };
 
   const getActionIcon = (action: string) => {
@@ -170,7 +229,7 @@ export default function ActivityPage() {
     if (hours < 24) return `${hours}h ${L("ago", "முன்பு")}`;
     if (days < 7) return `${days}d ${L("ago", "முன்பு")}`;
 
-    return date.toLocaleDateString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return formatIST(date);
   };
 
   return (
@@ -261,6 +320,7 @@ export default function ActivityPage() {
                       <option value="Hen Income">{L("Hen Income", "கோழி வருமானம்")}</option>
                       <option value="Hen Expense">{L("Hen Expense", "கோழி செலவு")}</option>
                       <option value="Animal">{L("Animal", "கால்நடை")}</option>
+                      <option value="Livestock Expense">{L("Livestock Expense", "கால்நடை பொது செலவு")}</option>
                       <option value="Payment">{L("Payment", "பணம்")}</option>
                     </optgroup>
 
@@ -277,6 +337,7 @@ export default function ActivityPage() {
                       <option value="Tractor Usage">{L("Tractor Usage", "டிராக்டர் பயன்பாடு")}</option>
                       <option value="Tractor Oil">{L("Tractor Oil", "டிராக்டர் எண்ணெய்")}</option>
                       <option value="Tractor Maintenance">{L("Tractor Maintenance", "டிராக்டர் பராமரிப்பு")}</option>
+                      <option value="Machinery">{L("Kalappai / Rotavator", "கலப்பை / ரோட்டவேட்டர்")}</option>
                     </optgroup>
 
                     <optgroup label={L("🗺️ Land", "🗺️ நிலம்")}>
@@ -303,7 +364,53 @@ export default function ActivityPage() {
                     <option value="month">{L("This Month", "இந்த மாதம்")}</option>
                   </select>
                 </div>
+
+                {/* Farm filter */}
+                <div>
+                  <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">
+                    🌳 {L("Farm", "நிலம்")}
+                  </label>
+                  <select
+                    value={filterFarm}
+                    onChange={(e) => setFilterFarm(e.target.value)}
+                    className="w-full text-sm border border-gray-200 dark:border-slate-600 rounded-xl px-3 py-2 bg-white dark:bg-slate-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500"
+                  >
+                    <option value="all">{L("All Farms", "அனைத்து நிலங்கள்")}</option>
+                    {farmOptions.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Crop filter */}
+                <div>
+                  <label className="text-xs text-gray-500 dark:text-gray-400 mb-1 block">
+                    🌾 {L("Crop", "பயிர்")}
+                  </label>
+                  <select
+                    value={filterCrop}
+                    onChange={(e) => setFilterCrop(e.target.value)}
+                    className="w-full text-sm border border-gray-200 dark:border-slate-600 rounded-xl px-3 py-2 bg-white dark:bg-slate-700 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500"
+                  >
+                    <option value="all">{L("All Crops", "அனைத்து பயிர்கள்")}</option>
+                    {CROP_OPTIONS.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {L(c.en, c.ta)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+              {(filterFarm !== "all" || filterCrop !== "all") && (
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
+                  {L(
+                    "Farm/crop filters only match entries recorded after this feature was added.",
+                    "நிலம்/பயிர் வடிகட்டி இந்த வசதி சேர்த்த பிறகான பதிவுகளுக்கு மட்டும்."
+                  )}
+                </p>
+              )}
             </motion.div>
 
             {/* Select toolbar */}
@@ -419,9 +526,15 @@ export default function ActivityPage() {
                           {/* Description */}
                           <p className="text-sm text-gray-800 dark:text-gray-200 leading-snug">{log.description}</p>
 
+                          {(log.farm_name || log.crop_name) && (
+                            <p className="text-xs text-green-700 dark:text-green-400 mt-0.5" data-testid="log-context">
+                              {[log.farm_name, log.crop_name].filter(Boolean).join(" › ")}
+                            </p>
+                          )}
+
                           {/* Time */}
                           <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
-                            🕐 {formatTime(log.created_at)}
+                            🕐 <span title={`${formatIST(log.created_at)} IST`}>{formatTime(log.created_at)}</span>
                           </p>
                         </div>
                       </div>
@@ -431,15 +544,33 @@ export default function ActivityPage() {
               </AnimatePresence>
             )}
 
-            {/* Bottom note */}
-            {logs.length === MAX_LOG_ENTRIES && (
-              <p className="text-xs text-center text-gray-400 dark:text-gray-500">
-                {L(`Showing latest ${MAX_LOG_ENTRIES} entries`, `கடைசி ${MAX_LOG_ENTRIES} பதிவுகள் காட்டுகிறது`)}
-              </p>
+            {/* Pagination */}
+            {!loading && hasMore && (
+              <button
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="self-center bg-primary hover:bg-primary/90 disabled:bg-primary/40 text-white rounded-lg px-4 py-1.5 text-sm font-medium transition"
+              >
+                {loadingMore ? "..." : L("Load more", "மேலும் காட்டு")}
+              </button>
+            )}
+
+            {/* Manual retention — never runs automatically */}
+            {!loading && (
+              <button
+                onClick={clearOldLogs}
+                disabled={clearing}
+                className="self-center text-xs text-gray-400 dark:text-gray-500 hover:text-red-500 underline disabled:opacity-50"
+              >
+                {clearing
+                  ? "..."
+                  : L(`Clear logs older than ${CLEAR_OLDER_THAN_DAYS} days`, `${CLEAR_OLDER_THAN_DAYS} நாட்களுக்கு முந்தைய பதிவுகளை நீக்கு`)}
+              </button>
             )}
           </div>
         </PullToRefresh>
       </main>
+      <DeleteConfirmDialog isOpen={deleteOpen} onConfirm={handleDeleteConfirm} onCancel={handleDeleteCancel} language={lang} />
     </div>
   );
 }

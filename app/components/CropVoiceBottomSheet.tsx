@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { supabase } from "../lib/supabase";
 import toast from "react-hot-toast";
 import { processCropKeywords, type CropKeywordResult } from "@/lib/cropVoiceKeywords";
-import { ActivityLog } from "@/lib/activityLog";
+import { ActivityLog, type ActivityContext } from "@/lib/activityLog";
 
 interface CropVoiceBottomSheetProps {
   isOpen: boolean;
@@ -31,6 +31,22 @@ interface Cultivation {
   area: number | null;
   start_date: string | null;
 }
+
+// Supabase returns errors instead of throwing. Surface them so handleSave's
+// catch shows "Save failed" and no success toast / activity row is written
+// for an insert that never happened.
+function ok<T extends { error: { message: string } | null }>(res: T): T {
+  if (res.error) throw new Error(res.error.message);
+  return res;
+}
+
+const voiceLogContext = (cultivation: Cultivation): ActivityContext => ({
+  farmId: cultivation.farm_id,
+  cultivationId: cultivation.id,
+  cropType: cultivation.crop_type,
+  farmName: cultivation.farm_name,
+  cropName: CROP_LABELS[cultivation.crop_type]?.en ?? cultivation.crop_type,
+});
 
 const CROP_LABELS: Record<string, { en: string; ta: string; emoji: string }> = {
   coconut: { en: "Coconut", ta: "தேங்காய்", emoji: "🥥" },
@@ -374,7 +390,8 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
 
       setVoiceState("saved");
       setTimeout(onClose, 2000);
-    } catch {
+    } catch (err) {
+      console.error("Crop voice save failed:", err);
       toast.error(L("Save failed. Try again.", "சேமிக்க முடியவில்லை."));
       setVoiceState("confirm");
     }
@@ -397,7 +414,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
       const avg = total > 0 ? before / total : 0;
       const net = before - deduction * avg;
 
-      await supabase.from("income_records").insert({
+      ok(await supabase.from("income_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         income_date: fd.date || today,
@@ -413,11 +430,11 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         large_price: lp,
         dealer_deduction: deduction,
         notes: "Voice entry",
-      });
+      }));
     } else if (crop === "sugarcane") {
       const qty = Number(fd.quantity_tons) || Number(fd.quantity) || 0;
       const rate = Number(fd.rate_per_ton) || Number(fd.rate_per_unit) || 0;
-      await supabase.from("income_records").insert({
+      ok(await supabase.from("income_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         income_date: fd.date || today,
@@ -426,7 +443,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         quantity_tons: qty,
         rate_per_ton: rate,
         amount: qty * rate || Number(fd.amount),
-      });
+      }));
     } else if (crop === "turmeric") {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const rows: any[] = [];
@@ -478,11 +495,11 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
           notes: "Voice entry",
         });
 
-      await supabase.from("income_records").insert(rows);
+      ok(await supabase.from("income_records").insert(rows));
     } else if (crop === "nell") {
       const qty = Number(fd.quantity) || 0;
       const rate = Number(fd.rate_per_unit) || 0;
-      await supabase.from("rice_income").insert({
+      ok(await supabase.from("rice_income").insert({
         cultivation_id: id,
         date: fd.date || today,
         market_name: fd.market_name || null,
@@ -491,12 +508,12 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         rate_per_unit: rate,
         total_amount: qty * rate || Number(fd.amount),
         notes: "Voice entry",
-      });
+      }));
     } else if (crop === "groundnut") {
       const qty = Number(fd.quantity) || 0;
       const rate = Number(fd.rate_per_unit) || 0;
       const unit = fd.quantity_unit || "kg";
-      await supabase.from("groundnut_income").insert({
+      ok(await supabase.from("groundnut_income").insert({
         cultivation_id: id,
         harvest_date: fd.date || today,
         quantity_kg: unit === "kg" ? qty : qty * 1000,
@@ -507,7 +524,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         buyer_name: fd.buyer_name || null,
         market_details: fd.market_name || null,
         notes: "Voice entry",
-      });
+      }));
     } else {
       // Generic: ellu, kuchi_kilangu, onion, fodder_corn
       const qty = Number(fd.quantity) || 0;
@@ -516,17 +533,17 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
       if (crop === "fodder_corn") {
         const { data: h } = await supabase.from("harvest_records").select("id").eq("cultivation_id", id);
         const cut = (h?.length || 0) + 1;
-        await supabase.from("harvest_records").insert({
+        ok(await supabase.from("harvest_records").insert({
           cultivation_id: id,
           harvest_date: fd.date || today,
           yield_quantity: qty,
           yield_unit: fd.unit || "kg",
           cutting_number: cut,
           notes: "Voice entry",
-        });
+        }));
       }
 
-      await supabase.from("income_records").insert({
+      ok(await supabase.from("income_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         income_date: fd.date || today,
@@ -537,10 +554,10 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         price_per_unit: rate,
         buyer_name: fd.buyer_name || null,
         notes: "Voice entry",
-      });
+      }));
     }
 
-    await ActivityLog.added("Income", `Voice: ${crop} income ₹${fd.amount}`);
+    await ActivityLog.added("Income", `Voice: ${crop} income ₹${fd.amount}`, voiceLogContext(cultivation));
     toast.success(L("✅ Income saved!", "✅ வருமானம் சேமிக்கப்பட்டது!"));
   };
 
@@ -558,7 +575,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
       } else if (sub === "seed_purchase") {
         amount = Number(fd.quantity) * Number(fd.rate_per_unit);
       }
-      await supabase.from("groundnut_expenses").insert({
+      ok(await supabase.from("groundnut_expenses").insert({
         cultivation_id: id,
         expense_date: fd.date || today,
         expense_type: sub,
@@ -569,7 +586,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         number_of_rolls: sub === "dry_leaf_rolling" ? Number(fd.number_of_rolls) || null : null,
         rate_per_roll: sub === "dry_leaf_rolling" ? Number(fd.rate_per_roll) || null : null,
         notes: "Voice entry",
-      });
+      }));
     } else if (crop === "nell") {
       const typeMap: Record<string, string> = {
         land_preparation: "land_preparation",
@@ -585,7 +602,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         misc_labor: "miscellaneous",
       };
       const stage = fd.sub_type || "misc_labor";
-      await supabase.from("expense_records").insert({
+      ok(await supabase.from("expense_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         expense_date: fd.date || today,
@@ -593,7 +610,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         stage,
         amount: Number(fd.amount) || 0,
         notes: "Voice entry",
-      });
+      }));
     } else if (crop === "turmeric") {
       const subKey = fd.sub_type || "A1";
       const subLabel = TURMERIC_SUB_LABELS[subKey];
@@ -651,7 +668,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         extra.loading_cost = Number(fd.loading_cost) || null;
       }
 
-      await supabase.from("expense_records").insert({
+      ok(await supabase.from("expense_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         expense_date: fd.date || today,
@@ -661,10 +678,10 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         amount,
         notes: "Voice entry",
         ...extra,
-      });
+      }));
     } else {
       // Generic for other crops
-      await supabase.from("expense_records").insert({
+      ok(await supabase.from("expense_records").insert({
         cultivation_id: id,
         farm_id: farmId,
         expense_date: fd.date || today,
@@ -673,10 +690,10 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
         vendor_name: fd.vendor_name || null,
         amount: Number(fd.amount) || 0,
         notes: "Voice entry",
-      });
+      }));
     }
 
-    await ActivityLog.added("Expense", `Voice: ${crop} expense ₹${fd.amount}`);
+    await ActivityLog.added("Expense", `Voice: ${crop} expense ₹${fd.amount}`, voiceLogContext(cultivation));
     toast.success(L("✅ Expense saved!", "✅ செலவு சேமிக்கப்பட்டது!"));
   };
 
@@ -695,7 +712,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
       const cost = Number(fd.amount) || 0;
 
       if (crop === "turmeric") {
-        const { data: expData } = await supabase
+        const { data: expData } = ok(await supabase
           .from("expense_records")
           .insert({
             cultivation_id: id,
@@ -708,9 +725,9 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
             notes: "Voice entry",
           })
           .select("id")
-          .single();
+          .single());
 
-        await supabase.from("fertilizer_applications").insert({
+        ok(await supabase.from("fertilizer_applications").insert({
           cultivation_id: id,
           expense_record_id: expData?.id || null,
           application_date: fd.date || today,
@@ -721,9 +738,9 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
           growth_stage: fd.growth_stage || "",
           cost,
           notes: "Voice entry",
-        });
+        }));
       } else {
-        await supabase.from("fertilizer_applications").insert({
+        ok(await supabase.from("fertilizer_applications").insert({
           cultivation_id: id,
           application_date: fd.date || today,
           fertilizer_name: fd.fertilizer_name || "Unknown",
@@ -733,7 +750,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
           growth_stage: fd.growth_stage || "",
           cost,
           notes: "Voice entry",
-        });
+        }));
       }
     } else if (entryType === "weed") {
       const startDate = fd.start_date || fd.date || today;
@@ -746,7 +763,7 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
       const total = days * workers * cpd || Number(fd.amount) || 0;
 
       if (crop === "turmeric") {
-        const { data: expData } = await supabase
+        const { data: expData } = ok(await supabase
           .from("expense_records")
           .insert({
             cultivation_id: id,
@@ -758,9 +775,9 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
             notes: "Voice entry",
           })
           .select("id")
-          .single();
+          .single());
 
-        await supabase.from("weed_removals").insert({
+        ok(await supabase.from("weed_removals").insert({
           cultivation_id: id,
           expense_record_id: expData?.id || null,
           start_date: startDate,
@@ -770,9 +787,9 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
           cost_per_day: cpd,
           total_cost: total,
           notes: "Voice entry",
-        });
+        }));
       } else {
-        await supabase.from("weed_removals").insert({
+        ok(await supabase.from("weed_removals").insert({
           cultivation_id: id,
           start_date: startDate,
           end_date: endDate,
@@ -781,10 +798,17 @@ export default function CropVoiceBottomSheet({ isOpen, onClose, language }: Crop
           cost_per_day: cpd,
           total_cost: total,
           notes: "Voice entry",
-        });
+        }));
       }
     }
 
+    await ActivityLog.added(
+      "Crop",
+      entryType === "fertilizer"
+        ? `Voice: ${crop} fertilizer ${fd.fertilizer_name || ""} ₹${Number(fd.amount) || 0}`.replace(/\s+/g, " ")
+        : `Voice: ${crop} weed removal`,
+      voiceLogContext(cultivation)
+    );
     toast.success(L("✅ Activity saved!", "✅ செயல்பாடு சேமிக்கப்பட்டது!"));
   };
 

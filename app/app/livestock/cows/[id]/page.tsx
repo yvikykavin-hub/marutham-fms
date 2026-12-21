@@ -10,6 +10,7 @@ import { useDeleteConfirm } from "../../../../hooks/useDeleteConfirm";
 import { supabase } from "../../../../lib/supabase";
 import { t } from "../../../../lib/labels";
 import { useLang } from "../../../../lib/useLang";
+import { ActivityLog } from "../../../../lib/activityLog";
 import { isFutureDate, isDateAfter, getValidationMessage } from "../../../../lib/validation";
 
 type AnimalType = "cow" | "buffalo";
@@ -139,6 +140,7 @@ export default function CowDetailPage() {
       } else {
         setEditingOverview(false);
         fetchCow();
+        void ActivityLog.updated("Animal", `Cow updated: ${ovForm.name.trim() || "unnamed"}`, id);
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -155,6 +157,7 @@ export default function CowDetailPage() {
         toast.error(t(lang, "couldNotDelete"));
       } else {
         toast.success(t(lang, "deletedSuccessfully"));
+        void ActivityLog.deleted("Animal", `Cow deleted: ${ovForm.name.trim() || "unnamed"}`, id);
         router.push("/livestock/cows");
       }
     });

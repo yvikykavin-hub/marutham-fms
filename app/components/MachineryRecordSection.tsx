@@ -7,6 +7,7 @@ import { supabase } from "../lib/supabase";
 import { isFutureDate, getValidationMessage } from "../lib/validation";
 import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import { useDeleteConfirm } from "../hooks/useDeleteConfirm";
+import { logActivity } from "../lib/activityLog";
 
 export type MachineryField = {
   key: string;
@@ -68,6 +69,7 @@ export default function MachineryRecordSection({
   defaultOpen = true,
 }: Props) {
   const L = (en: string, ta: string) => (lang === "ta" ? ta : en);
+  const logModule = table.startsWith("tractor_") ? "Tractor Maintenance" : "Machinery";
 
   const [records, setRecords] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,6 +159,9 @@ export default function MachineryRecordSection({
         setModalOpen(false);
         fetchRecords();
         onChanged?.();
+        const costField = fields.find((f) => f.isCost);
+        const cost = costField ? Number(payload[costField.key] ?? 0) : null;
+        void logActivity(editingId ? "updated" : "added", logModule, `${titleEn}${cost != null ? `: ₹${cost}` : ""}`, editingId);
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -175,6 +180,7 @@ export default function MachineryRecordSection({
         toast.success(L("Deleted!", "நீக்கப்பட்டது!"));
         fetchRecords();
         onChanged?.();
+        void logActivity("deleted", logModule, `${titleEn} record deleted`, id);
       }
     });
   };

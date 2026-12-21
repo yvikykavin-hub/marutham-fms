@@ -5,10 +5,14 @@ import { LOCK_COOKIE_NAME } from "./lib/lockCookie";
 const PUBLIC_PATHS = [
   "/login",
   "/manifest.json",
+  // Static service worker — a redirect here makes registration fail.
+  "/sw.js",
   "/forgot-password",
   "/reset-password",
   "/privacy-policy",
   "/api/auth/login",
+  // Password recovery: send link/code and verify code (both rate-limited server-side).
+  "/api/auth/recover",
 ];
 
 export async function proxy(request: NextRequest) {

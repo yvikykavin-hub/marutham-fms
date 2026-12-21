@@ -551,7 +551,7 @@ export default function VoiceBottomSheet({ isOpen, onClose, language }: VoiceBot
       if (error) throw error;
     }
 
-    await ActivityLog.added("Milk Collection", `Voice: ${animalType} milk ${totalLitres.toFixed(1)}L`);
+    await (existing ? ActivityLog.updated : ActivityLog.added)("Milk Collection", `Voice: ${animalType} milk ${totalLitres.toFixed(1)}L`);
     toast.success(L("✅ Milk saved!", "✅ பால் சேமிக்கப்பட்டது!"));
   };
 

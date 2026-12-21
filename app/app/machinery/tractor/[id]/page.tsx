@@ -348,6 +348,7 @@ function OverviewTab({
       } else {
         setEditing(false);
         refetch();
+        void ActivityLog.updated("Tractor", `Tractor updated: ${form.name.trim()}`, tractor.id);
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -363,7 +364,7 @@ function OverviewTab({
         toast.error(L("Could not delete", "நீக்க முடியவில்லை"));
       } else {
         toast.success(L("Deleted successfully!", "நீக்கப்பட்டது!"));
-        await ActivityLog.deleted("Tractor", `Tractor deleted: ${tractor.name}`);
+        await ActivityLog.deleted("Tractor", `Tractor deleted: ${tractor.name}`, tractor.id);
         router.push("/machinery/tractor");
       }
     });
@@ -569,9 +570,9 @@ function DieselTab({ L, tractorId }: { L: (en: string, ta: string) => string; tr
         console.error("Error saving diesel:", error);
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
-        if (!editingId) {
-          await ActivityLog.added("Tractor Diesel", `Diesel: ${litres}L - ₹${amount}`);
-        }
+        void (editingId
+          ? ActivityLog.updated("Tractor Diesel", `Diesel: ${litres}L - ₹${amount}`, editingId)
+          : ActivityLog.added("Tractor Diesel", `Diesel: ${litres}L - ₹${amount}`));
         setModalOpen(false);
         fetchRecords();
       }
@@ -585,7 +586,13 @@ function DieselTab({ L, tractorId }: { L: (en: string, ta: string) => string; tr
   const remove = (id: string) => {
     confirmDelete(async () => {
       const { error } = await supabase.from("tractor_diesel").delete().eq("id", id);
-      if (!error) fetchRecords();
+      if (error) {
+        console.error("Error deleting tractor_diesel:", error);
+        toast.error(L("Could not delete", "நீக்க முடியவில்லை"));
+        return;
+      }
+      fetchRecords();
+      void ActivityLog.deleted("Tractor Diesel", "Diesel record deleted", id);
     });
   };
 
@@ -797,9 +804,9 @@ function UsageTab({
         console.error("Error saving usage:", error);
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
-        if (!editingId) {
-          await ActivityLog.added("Tractor Usage", `Usage: ${durationHours.toFixed(2)} hours`);
-        }
+        void (editingId
+          ? ActivityLog.updated("Tractor Usage", `Usage: ${durationHours.toFixed(2)} hours`, editingId)
+          : ActivityLog.added("Tractor Usage", `Usage: ${durationHours.toFixed(2)} hours`));
         setModalOpen(false);
         refetch();
       }
@@ -813,7 +820,13 @@ function UsageTab({
   const remove = (id: string) => {
     confirmDelete(async () => {
       const { error } = await supabase.from("tractor_usage").delete().eq("id", id);
-      if (!error) refetch();
+      if (error) {
+        console.error("Error deleting tractor_usage:", error);
+        toast.error(L("Could not delete", "நீக்க முடியவில்லை"));
+        return;
+      }
+      refetch();
+      void ActivityLog.deleted("Tractor Usage", "Usage record deleted", id);
     });
   };
 
@@ -1027,9 +1040,9 @@ function EngineOilTab({
         console.error("Error saving engine oil:", error);
         toast.error(L("Could not save. Please try again.", "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
       } else {
-        if (!editingId) {
-          await ActivityLog.added("Tractor Oil", `Oil changed at ${payload.hours_at_service.toFixed(1)} hours`);
-        }
+        void (editingId
+          ? ActivityLog.updated("Tractor Oil", `Oil changed at ${payload.hours_at_service.toFixed(1)} hours`, editingId)
+          : ActivityLog.added("Tractor Oil", `Oil changed at ${payload.hours_at_service.toFixed(1)} hours`));
         setModalOpen(false);
         refetch();
       }
@@ -1043,7 +1056,13 @@ function EngineOilTab({
   const remove = (id: string) => {
     confirmDelete(async () => {
       const { error } = await supabase.from("tractor_engine_oil").delete().eq("id", id);
-      if (!error) refetch();
+      if (error) {
+        console.error("Error deleting tractor_engine_oil:", error);
+        toast.error(L("Could not delete", "நீக்க முடியவில்லை"));
+        return;
+      }
+      refetch();
+      void ActivityLog.deleted("Tractor Oil", "Oil change record deleted", id);
     });
   };
 
@@ -1327,6 +1346,7 @@ function PhotosTab({ L, tractorId }: { L: (en: string, ta: string) => string; tr
       } else {
         setModalOpen(false);
         fetchPhotos();
+        void ActivityLog.added("Tractor", `Tractor photo: ${caption.trim()}`);
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -1338,7 +1358,13 @@ function PhotosTab({ L, tractorId }: { L: (en: string, ta: string) => string; tr
   const remove = (id: string) => {
     confirmDelete(async () => {
       const { error } = await supabase.from("tractor_photos").delete().eq("id", id);
-      if (!error) fetchPhotos();
+      if (error) {
+        console.error("Error deleting tractor_photos:", error);
+        toast.error(L("Could not delete", "நீக்க முடியவில்லை"));
+        return;
+      }
+      fetchPhotos();
+      void ActivityLog.deleted("Tractor", "Tractor photo deleted", id);
     });
   };
 

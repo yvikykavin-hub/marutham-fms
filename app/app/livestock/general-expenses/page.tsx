@@ -9,6 +9,7 @@ import { useDeleteConfirm } from "../../../hooks/useDeleteConfirm";
 import { supabase } from "../../../lib/supabase";
 import { t } from "../../../lib/labels";
 import { useLang } from "../../../lib/useLang";
+import { ActivityLog } from "../../../lib/activityLog";
 
 type GeneralExpense = {
   id: string;
@@ -151,6 +152,10 @@ export default function GeneralExpensesPage() {
       } else {
         setModalOpen(false);
         fetchAll();
+        const amt = payload.final_amount ?? payload.quoted_amount;
+        void (editingId
+          ? ActivityLog.updated("Livestock Expense", `${payload.expense_type}: ₹${amt}`, editingId)
+          : ActivityLog.added("Livestock Expense", `${payload.expense_type}: ₹${amt}`));
       }
     } catch (err) {
       console.error("Unexpected error:", err);
@@ -168,6 +173,7 @@ export default function GeneralExpensesPage() {
       } else {
         toast.success(lang === "ta" ? "✅ நீக்கப்பட்டது!" : "✅ Deleted!");
         fetchAll();
+        void ActivityLog.deleted("Livestock Expense", "Livestock expense deleted", id);
       }
     });
   };

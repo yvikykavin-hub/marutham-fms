@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import Sidebar from "../../components/Sidebar";
 import AnimatedCard from "../../components/AnimatedCard";
 import { SkeletonTable } from "../../components/Skeleton";
@@ -111,8 +112,11 @@ export default function ReportsPage() {
   const [expenseRows, setExpenseRows] = useState<ExpenseRow[]>([]);
 
   const [selectedFarms, setSelectedFarms] = useState<string[]>([]);
-  const [selectedCrops, setSelectedCrops] = useState<string[]>(Object.keys(CROP_LABELS));
-  const [selectedYears, setSelectedYears] = useState<string[]>([String(new Date().getFullYear())]);
+  // All three start empty: the user must explicitly choose what to report on
+  // (Finance keeps its "empty = all" behaviour; Reports does not).
+  const [selectedCrops, setSelectedCrops] = useState<string[]>([]);
+  const [selectedYears, setSelectedYears] = useState<string[]>([]);
+  const [validationMsg, setValidationMsg] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
@@ -149,7 +153,9 @@ export default function ReportsPage() {
     if (cultivationsData) setCultivations(cultivationsData);
     if (farmsData) {
       setFarms(farmsData);
-      setSelectedFarms((prev) => (prev.length === 0 ? farmsData.map((f) => f.id) : prev));
+      // Drop selections for farms that no longer exist (e.g. after refresh),
+      // but never auto-select — Reports filters start empty by design.
+      setSelectedFarms((prev) => prev.filter((id) => farmsData.some((f) => f.id === id)));
     }
 
     const income: IncomeRow[] = [
@@ -211,7 +217,27 @@ export default function ReportsPage() {
     return true;
   };
 
+  const filtersComplete =
+    selectedFarms.length > 0 && selectedCrops.length > 0 && (selectedYears.length > 0 || (!!dateFrom && !!dateTo));
+
   const generateReport = () => {
+    const missing: string[] = [];
+    if (selectedFarms.length === 0) missing.push(L("a farm", "ஒரு நிலம்"));
+    if (selectedCrops.length === 0) missing.push(L("a crop", "ஒரு பயிர்"));
+    if (selectedYears.length === 0 && !(dateFrom && dateTo)) missing.push(L("a year or a date range", "ஒரு ஆண்டு அல்லது தேதி வரம்பு"));
+    if (missing.length > 0) {
+      const msg = L(`Please select ${missing.join(", ")}.`, `தயவுசெய்து ${missing.join(", ")} தேர்ந்தெடுக்கவும்.`);
+      setValidationMsg(msg);
+      toast.error(msg, { id: "report-validation" });
+      return;
+    }
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      const msg = L("Date range start must be before its end.", "தொடக்க தேதி முடிவு தேதிக்கு முன் இருக்க வேண்டும்.");
+      setValidationMsg(msg);
+      toast.error(msg, { id: "report-validation" });
+      return;
+    }
+    setValidationMsg("");
     setGenerating(true);
     setTimeout(() => {
       const filteredIncome = incomeRows.filter(matches);
@@ -483,7 +509,13 @@ export default function ReportsPage() {
               {/* Filters */}
               <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3 flex flex-col gap-2">
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">{L("Farm", "நிலம்")}</p>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs text-gray-500">{L("Farm", "நிலம்")}</p>
+                    <span className="text-xs space-x-2">
+                      <button type="button" onClick={() => setSelectedFarms(farms.map((f) => f.id))} className="text-primary hover:underline">{L("Select all", "அனைத்தும்")}</button>
+                      <button type="button" onClick={() => setSelectedFarms([])} className="text-gray-400 hover:underline">{L("Clear", "அழி")}</button>
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {farms.map((f) => (
                       <button key={f.id} onClick={() => setSelectedFarms(toggleIn(selectedFarms, f.id))} className={pillCls(selectedFarms.includes(f.id))}>
@@ -493,7 +525,13 @@ export default function ReportsPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">{L("Crop", "பயிர்")}</p>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs text-gray-500">{L("Crop", "பயிர்")}</p>
+                    <span className="text-xs space-x-2">
+                      <button type="button" onClick={() => setSelectedCrops(Object.keys(CROP_LABELS))} className="text-primary hover:underline">{L("Select all", "அனைத்தும்")}</button>
+                      <button type="button" onClick={() => setSelectedCrops([])} className="text-gray-400 hover:underline">{L("Clear", "அழி")}</button>
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {Object.keys(CROP_LABELS).map((ct) => (
                       <button key={ct} onClick={() => setSelectedCrops(toggleIn(selectedCrops, ct))} className={pillCls(selectedCrops.includes(ct))}>
@@ -503,7 +541,13 @@ export default function ReportsPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs text-gray-500 mb-1">{L("Year", "ஆண்டு")}</p>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-xs text-gray-500">{L("Year", "ஆண்டு")}</p>
+                    <span className="text-xs space-x-2">
+                      <button type="button" onClick={() => setSelectedYears(availableYears)} className="text-primary hover:underline">{L("Select all", "அனைத்தும்")}</button>
+                      <button type="button" onClick={() => setSelectedYears([])} className="text-gray-400 hover:underline">{L("Clear", "அழி")}</button>
+                    </span>
+                  </div>
                   <div className="flex flex-wrap gap-2">
                     {availableYears.map((y) => (
                       <button key={y} onClick={() => setSelectedYears(toggleIn(selectedYears, y))} className={pillCls(selectedYears.includes(y))}>
@@ -522,6 +566,11 @@ export default function ReportsPage() {
                     ⚠️ {L("Date range overrides year filter", "தேதி வரம்பு ஆண்டு வடிகட்டியை மேலெழுதும்")}
                   </p>
                 </div>
+                {validationMsg && (!filtersComplete || (!!dateFrom && !!dateTo && dateFrom > dateTo)) && (
+                  <p role="alert" data-testid="report-validation" className="text-xs text-amber-600 dark:text-amber-400">
+                    ⚠️ {validationMsg}
+                  </p>
+                )}
                 <button
                   onClick={generateReport}
                   disabled={generating}

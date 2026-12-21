@@ -13,7 +13,7 @@ import { supabase } from "../../../lib/supabase";
 import { useLang } from "../../../lib/useLang";
 import { phoneError as getPhoneError } from "../../../lib/validators";
 import { isFutureDate, getValidationMessage } from "../../../lib/validation";
-import { ActivityLog } from "../../../lib/activityLog";
+import { logActivity, type ActionType, type ModuleType } from "../../../lib/activityLog";
 
 type Cultivation = {
   id: string;
@@ -698,6 +698,18 @@ export default function CropDetail() {
   const showHarvestSection = cropType !== "" && cropType !== "coconut" && cropType !== "fodder_corn" && cropType !== "turmeric";
   const crop = cropInfo(cropType);
 
+  // Every crop-page log row carries farm/cultivation context so the Activity
+  // page can show "Farm › Crop" and filter by farm or crop.
+  const logCrop = (action: ActionType, module: ModuleType, description: string, recordId?: string | null) =>
+    logActivity(action, module, description, {
+      recordId: recordId ?? null,
+      farmId: cultivation?.farm_id ?? null,
+      cultivationId: id,
+      cropType: cropType || null,
+      farmName: farmName || null,
+      cropName: crop.labelEn,
+    });
+
   // Turmeric details
   const [turmericDetailsId, setTurmericDetailsId] = useState<string | null>(null);
   const [turmericVariety, setTurmericVariety] = useState("");
@@ -1021,7 +1033,10 @@ export default function CropDetail() {
         })
         .eq("id", id);
       if (error) reportError("Error saving end date", error.message);
-      else fetchCultivation();
+      else {
+        fetchCultivation();
+        void logCrop("updated", "Crop", endDateInput ? `${crop.labelEn} end date set: ${endDateInput}` : `${crop.labelEn} end date cleared`);
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1044,6 +1059,7 @@ export default function CropDetail() {
       else {
         setEditingDetails(false);
         fetchCultivation();
+        void logCrop("updated", "Crop", `${crop.labelEn} details updated`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1061,7 +1077,7 @@ export default function CropDetail() {
         reportError("Error deleting cultivation", error.message);
         setDeletingCultivation(false);
       } else {
-        await ActivityLog.deleted("Crop", `${crop.labelEn} cultivation deleted`);
+        await logCrop("deleted", "Crop", `${crop.labelEn} cultivation deleted`);
         router.push(`/farms/${cultivation.farm_id}`);
       }
     } catch (err) {
@@ -1259,7 +1275,10 @@ export default function CropDetail() {
         ? await supabase.from("coconut_details").update(payload).eq("id", coconutDetailsId)
         : await supabase.from("coconut_details").insert(payload);
       if (error) reportError("Error saving tree details", error.message);
-      else fetchCoconutDetails();
+      else {
+        fetchCoconutDetails();
+        void logCrop(coconutDetailsId ? "updated" : "added", "Crop", `Coconut trees: ${totalTreesNum} (small ${smallTreesNum}, large ${largeTreesNum})`);
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1280,7 +1299,10 @@ export default function CropDetail() {
         ? await supabase.from("turmeric_details").update(payload).eq("id", turmericDetailsId)
         : await supabase.from("turmeric_details").insert(payload);
       if (error) reportError("Error saving turmeric details", error.message);
-      else fetchTurmericDetails();
+      else {
+        fetchTurmericDetails();
+        void logCrop(turmericDetailsId ? "updated" : "added", "Crop", "Turmeric details saved");
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1307,7 +1329,10 @@ export default function CropDetail() {
         ? await supabase.from("nell_details").update(payload).eq("id", existing.id)
         : await supabase.from("nell_details").insert(payload);
       if (error) reportError("Error saving rice details", error.message);
-      else fetchNellDetails();
+      else {
+        fetchNellDetails();
+        void logCrop(existing ? "updated" : "added", "Crop", "Rice details saved");
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1328,7 +1353,10 @@ export default function CropDetail() {
         ? await supabase.from("ellu_details").update(payload).eq("id", elluDetailsId)
         : await supabase.from("ellu_details").insert(payload);
       if (error) reportError("Error saving ellu details", error.message);
-      else fetchElluDetails();
+      else {
+        fetchElluDetails();
+        void logCrop(elluDetailsId ? "updated" : "added", "Crop", "Ellu details saved");
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1347,7 +1375,10 @@ export default function CropDetail() {
         ? await supabase.from("kuchi_kilangu_details").update(payload).eq("id", kuchiDetailsId)
         : await supabase.from("kuchi_kilangu_details").insert(payload);
       if (error) reportError("Error saving kuchi kilangu details", error.message);
-      else fetchKuchiDetails();
+      else {
+        fetchKuchiDetails();
+        void logCrop(kuchiDetailsId ? "updated" : "added", "Crop", "Kuchi kilangu details saved");
+      }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1372,6 +1403,7 @@ export default function CropDetail() {
       else {
         toast.success(L("✅ Details saved!", "✅ விவரங்கள் சேமிக்கப்பட்டன!"));
         fetchGroundnutDetails();
+        void logCrop(groundnutDetailsId ? "updated" : "added", "Crop", "Groundnut details saved");
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1434,7 +1466,7 @@ export default function CropDetail() {
 
         fetchGroundnutExpenses();
 
-        await ActivityLog.added("Expense", `Groundnut ${groundnutExpenseType}: ₹${amount}`);
+        await logCrop("added", "Expense", `Groundnut ${groundnutExpenseType}: ₹${amount}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1496,7 +1528,7 @@ export default function CropDetail() {
 
         fetchGroundnutIncomes();
 
-        await ActivityLog.added("Income", `Groundnut harvest: ₹${total}`);
+        await logCrop("added", "Income", `Groundnut harvest: ₹${total}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1511,7 +1543,7 @@ export default function CropDetail() {
       else {
         toast.success(L("✅ Deleted!", "✅ நீக்கப்பட்டது!"));
         fetchGroundnutExpenses();
-        await ActivityLog.deleted("Expense", "Groundnut expense deleted");
+        await logCrop("deleted", "Expense", "Groundnut expense deleted");
       }
     });
   };
@@ -1523,7 +1555,7 @@ export default function CropDetail() {
       else {
         toast.success(L("✅ Deleted!", "✅ நீக்கப்பட்டது!"));
         fetchGroundnutIncomes();
-        await ActivityLog.deleted("Income", "Groundnut income deleted");
+        await logCrop("deleted", "Income", "Groundnut income deleted");
       }
     });
   };
@@ -1583,6 +1615,7 @@ export default function CropDetail() {
         setBuyerName("");
         setBuyerContact("");
         fetchIncomeRecords();
+        void logCrop("added", "Income", `Coconut income: ₹${netRevenue.toFixed(2)} (${totalCoconutCount} nos)`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1618,7 +1651,7 @@ export default function CropDetail() {
       });
       if (error) reportError("Error saving income", error.message);
       else {
-        await ActivityLog.added("Income", `${crop.labelEn} income: ₹${incomeAmount}`);
+        await logCrop("added", "Income", `${crop.labelEn} income: ₹${incomeAmount}`);
         setIncomeDate("");
         setIncomeAmount("");
         setIncomeBuyer("");
@@ -1663,6 +1696,7 @@ export default function CropDetail() {
         setSugarcaneRatePerTon("");
         setSugarcaneNotes("");
         fetchIncomeRecords();
+        void logCrop("added", "Income", `Sugarcane income: ₹${sugarcaneSaleTotal} (${sugarcaneQuantityTonsNum} t)`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1703,6 +1737,7 @@ export default function CropDetail() {
         setElluBuyerName("");
         setElluSaleNotes("");
         fetchIncomeRecords();
+        void logCrop("added", "Income", `Ellu income: ₹${elluSaleTotal} (${elluQuantitySoldNum} kg)`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1781,6 +1816,7 @@ export default function CropDetail() {
       else {
         setNellIncomeModalOpen(false);
         fetchNellIncome();
+        void logCrop(nellEditingIncomeId ? "updated" : "added", "Income", `Rice income: ₹${total}`, nellEditingIncomeId);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1792,7 +1828,10 @@ export default function CropDetail() {
     confirmDelete(async () => {
       const { error } = await supabase.from("rice_income").delete().eq("id", incomeId);
       if (error) reportError("Error deleting income", error.message);
-      else fetchNellIncome();
+      else {
+        fetchNellIncome();
+        void logCrop("deleted", "Income", "Rice income deleted", incomeId);
+      }
     });
   };
 
@@ -1843,6 +1882,7 @@ export default function CropDetail() {
       setCuttingNotes("");
       fetchHarvestRecords();
       fetchIncomeRecords();
+      void logCrop("added", "Crop", `Fodder cutting #${nextCutNumber}: ${cuttingQtyNum} ${cuttingUnit}${incomeError ? "" : ` · ₹${cuttingAmount}`}`);
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -1923,6 +1963,7 @@ export default function CropDetail() {
       else {
         setOnionIncomeModalOpen(false);
         fetchIncomeRecords();
+        void logCrop(onionEditingIncomeId ? "updated" : "added", "Income", `Onion sale: ₹${total}`, onionEditingIncomeId);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1934,7 +1975,10 @@ export default function CropDetail() {
     confirmDelete(async () => {
       const { error } = await supabase.from("income_records").delete().eq("id", recordId);
       if (error) reportError("Error deleting income", error.message);
-      else fetchIncomeRecords();
+      else {
+        fetchIncomeRecords();
+        void logCrop("deleted", "Income", "Onion sale deleted", recordId);
+      }
     });
   };
 
@@ -1988,6 +2032,7 @@ export default function CropDetail() {
       else {
         setOnionStorageModalOpen(false);
         fetchExpenseRecords();
+        void logCrop(onionStorageEditingId ? "updated" : "added", "Expense", `Onion storage ${onionStorageType}: ₹${payload.amount}`, onionStorageEditingId);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -1999,7 +2044,10 @@ export default function CropDetail() {
     confirmDelete(async () => {
       const { error } = await supabase.from("expense_records").delete().eq("id", recordId);
       if (error) reportError("Error deleting storage expense", error.message);
-      else fetchExpenseRecords();
+      else {
+        fetchExpenseRecords();
+        void logCrop("deleted", "Expense", "Onion storage expense deleted", recordId);
+      }
     });
   };
 
@@ -2039,6 +2087,7 @@ export default function CropDetail() {
         setKuchiBuyerName("");
         setKuchiSaleNotes("");
         fetchIncomeRecords();
+        void logCrop("added", "Income", `Kuchi kilangu income: ₹${kuchiSaleTotal}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2088,7 +2137,7 @@ export default function CropDetail() {
       });
       if (error) reportError("Error saving expense", error.message);
       else {
-        await ActivityLog.added("Expense", `${crop.labelEn} ${expenseCategory}: ₹${finalExpenseAmount}`);
+        await logCrop("added", "Expense", `${crop.labelEn} ${expenseCategory}: ₹${finalExpenseAmount}`);
         setExpenseDate("");
         setExpenseDescription("");
         setExpenseVendorName("");
@@ -2196,6 +2245,7 @@ export default function CropDetail() {
       else {
         setRiceExpenseModalOpen(false);
         fetchExpenseRecords();
+        void logCrop(riceExpenseEditingId ? "updated" : "added", "Expense", `Rice ${riceExpenseType}: ₹${payload.amount}`, riceExpenseEditingId);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2233,6 +2283,7 @@ export default function CropDetail() {
         setTreesHarvested("");
         setPricePerTree("");
         fetchExpenseRecords();
+        void logCrop("added", "Expense", `Coconut labour: ₹${labourTotal} (${treesHarvestedNum} trees)`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2261,6 +2312,7 @@ export default function CropDetail() {
         setYieldQuantity("");
         setHarvestNotes("");
         fetchHarvestRecords();
+        void logCrop("added", "Crop", `Harvest: ${yieldQuantity} ${yieldUnit}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2297,6 +2349,7 @@ export default function CropDetail() {
         setFertCost("");
         setFertNotes("");
         fetchFertilizerRecords();
+        void logCrop("added", "Crop", `Fertilizer: ${fertName.trim()} ₹${parseFloat(fertCost) || 0}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2338,6 +2391,7 @@ export default function CropDetail() {
         setWeedCostPerDay("");
         setWeedNotes("");
         fetchWeedRecords();
+        void logCrop("added", "Crop", `Weed removal: ₹${weedTotalCost} (${weedDays} days)`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2357,7 +2411,7 @@ export default function CropDetail() {
       const { error } = await supabase.from("expense_records").delete().eq("id", recordId);
       if (error) reportError("Error deleting record", error.message);
       else {
-        await ActivityLog.deleted("Expense", `Expense deleted: ₹${target?.amount ?? 0}`);
+        await logCrop("deleted", "Expense", `Expense deleted: ₹${target?.amount ?? 0}`);
         fetchExpenseRecords();
       }
     } catch (err) {
@@ -2373,7 +2427,7 @@ export default function CropDetail() {
       const { error } = await supabase.from("income_records").delete().eq("id", recordId);
       if (error) reportError("Error deleting record", error.message);
       else {
-        await ActivityLog.deleted("Income", `Income deleted: ₹${target?.amount ?? 0}`);
+        await logCrop("deleted", "Income", `Income deleted: ₹${target?.amount ?? 0}`);
         fetchIncomeRecords();
       }
     } catch (err) {
@@ -2389,7 +2443,7 @@ export default function CropDetail() {
         const { error } = await supabase.from("harvest_records").delete().eq("id", recordId);
         if (error) reportError("Error deleting record", error.message);
         else {
-          await ActivityLog.deleted("Crop", `Harvest record deleted: ${target?.yield_quantity ?? 0}${target?.yield_unit ?? ""}`);
+          await logCrop("deleted", "Crop", `Harvest record deleted: ${target?.yield_quantity ?? 0}${target?.yield_unit ?? ""}`);
           fetchHarvestRecords();
         }
       } catch (err) {
@@ -2405,7 +2459,7 @@ export default function CropDetail() {
         const { error } = await supabase.from("fertilizer_applications").delete().eq("id", recordId);
         if (error) reportError("Error deleting record", error.message);
         else {
-          await ActivityLog.deleted("Crop", `Fertilizer application deleted: ₹${target?.cost ?? 0}`);
+          await logCrop("deleted", "Crop", `Fertilizer application deleted: ₹${target?.cost ?? 0}`);
           fetchFertilizerRecords();
         }
       } catch (err) {
@@ -2421,7 +2475,7 @@ export default function CropDetail() {
         const { error } = await supabase.from("weed_removals").delete().eq("id", recordId);
         if (error) reportError("Error deleting record", error.message);
         else {
-          await ActivityLog.deleted("Crop", `Weed removal record deleted: ₹${target?.total_cost ?? 0}`);
+          await logCrop("deleted", "Crop", `Weed removal record deleted: ₹${target?.total_cost ?? 0}`);
           fetchWeedRecords();
         }
       } catch (err) {
@@ -2524,6 +2578,7 @@ export default function CropDetail() {
       setSuccessMsg((s) => ({ ...s, [sub.key]: L("Saved!", "சேமிக்கப்பட்டது!") }));
       setTimeout(() => setSuccessMsg((s) => ({ ...s, [sub.key]: null })), 2000);
       fetchExpenseRecords();
+      void logCrop("added", "Expense", `${crop.labelEn} ${sub.titleEn}: ₹${amount}`, expData.id);
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
     }
@@ -2594,6 +2649,7 @@ export default function CropDetail() {
         setTurmericSaleBuyer("");
         setTurmericSaleNotes("");
         fetchIncomeRecords();
+        void logCrop("added", "Income", `Turmeric sale: ₹${turmericGrandSaleTotal}`);
       }
     } catch (err) {
       reportError("Unexpected error", err instanceof Error ? err.message : String(err));
@@ -2608,7 +2664,10 @@ export default function CropDetail() {
       try {
         const { error } = await supabase.from("income_records").delete().in("id", ids);
         if (error) reportError("Error deleting record", error.message);
-        else fetchIncomeRecords();
+        else {
+          fetchIncomeRecords();
+          void logCrop("deleted", "Income", `Turmeric sale deleted (${group.date})`);
+        }
       } catch (err) {
         reportError("Unexpected error", err instanceof Error ? err.message : String(err));
       }
@@ -4684,6 +4743,7 @@ export default function CropDetail() {
                     icon="🧪"
                     dateField="date"
                     cultivationId={id}
+                    logContext={{ farmId: cultivation?.farm_id ?? null, cultivationId: id, cropType: cropType || null, farmName: farmName || null, cropName: crop.labelEn }}
                     fields={[
                       { key: "date", en: "Date", ta: "தேதி", type: "date", required: true },
                       { key: "pesticide_name", en: "Pesticide Name", ta: "பூச்சிக்கொல்லி பெயர்", type: "text", required: true },

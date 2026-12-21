@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, Reorder, useDragControls } from "framer-motion";
 import Sidebar from "../components/Sidebar";
 import { StaggerContainer, StaggerItem } from "../components/AnimatedContainer";
 import { SuccessCheckmark } from "../components/SuccessAnimation";
@@ -24,6 +24,7 @@ import { ActivityLog } from "../lib/activityLog";
 import { getValidationMessage } from "../lib/validation";
 import { supabase } from "../lib/supabase";
 import { useLang } from "../lib/useLang";
+import { orderFarmIds, toggleFavourite, buildPrefRows, type FarmOrder, type FarmPref } from "../lib/farmOrder";
 
 const farmGradients = [
   "from-green-50 to-emerald-50 border-green-100 dark:from-green-900/20 dark:to-emerald-900/20 dark:border-green-800/40",
@@ -43,6 +44,110 @@ type Farm = {
   has_well: boolean;
   has_motor: boolean;
 };
+
+type FarmCardLabels = { well: string; motor: string; yes: string; no: string; acres: string; del: string; fav: string; unfav: string; drag: string };
+
+// One draggable farm row. Dragging starts only from the ⋮⋮ handle (touch-action:
+// none there), so swiping anywhere else on the card still scrolls the page.
+function FarmCard({
+  farm,
+  index,
+  isFavourite,
+  labels,
+  onToggleFavourite,
+  onDelete,
+  onDrop,
+}: {
+  farm: Farm;
+  index: number;
+  isFavourite: boolean;
+  labels: FarmCardLabels;
+  onToggleFavourite: (e: React.MouseEvent, farm: Farm) => void;
+  onDelete: (e: React.MouseEvent, farm: Farm) => void;
+  onDrop: () => void;
+}) {
+  const controls = useDragControls();
+  return (
+    <Reorder.Item
+      as="div"
+      value={farm.id}
+      dragListener={false}
+      dragControls={controls}
+      onDragEnd={onDrop}
+      data-testid="farm-card"
+      data-farm-id={farm.id}
+      className="relative"
+      whileDrag={{ scale: 1.02, zIndex: 10 }}
+    >
+      <Link href={`/farms/${farm.id}`} draggable={false}>
+        <div className={`relative overflow-hidden flex flex-wrap justify-between items-center gap-2 p-3 rounded-2xl border bg-gradient-to-br ${farmGradients[index % farmGradients.length]} hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer active:scale-[0.99] group`}>
+          <span className={`absolute left-0 top-0 bottom-0 w-1 ${farmAccentColors[index % farmAccentColors.length]}`} />
+          <div className="flex items-center gap-3 min-w-0">
+            <span
+              role="button"
+              tabIndex={-1}
+              aria-label={labels.drag}
+              title={labels.drag}
+              data-testid="farm-drag-handle"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                controls.start(e);
+              }}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              // A downward drag at scroll-top would otherwise also be read as
+              // pull-to-refresh, which shifts the list and refetches mid-drag.
+              onTouchStart={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              onTouchEnd={(e) => e.stopPropagation()}
+              style={{ touchAction: "none" }}
+              className="-ml-1 w-6 min-h-[44px] flex items-center justify-center text-gray-400 dark:text-gray-500 cursor-grab active:cursor-grabbing select-none shrink-0 text-base leading-none"
+            >
+              ⋮⋮
+            </span>
+            <div className="w-8 h-8 bg-white/70 dark:bg-slate-800/60 rounded-xl flex items-center justify-center text-lg transition shrink-0">
+              🌳
+            </div>
+            <div className="min-w-0">
+              <h3 className="font-semibold text-sm text-primary truncate">{farm.name}</h3>
+              <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
+                {labels.well}: {farm.has_well ? labels.yes : labels.no} &nbsp;|&nbsp;
+                {labels.motor}: {farm.has_motor ? labels.yes : labels.no}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="text-right">
+              <span className="text-primary text-xs">{farm.total_area}</span>
+              <span className="text-primary text-xs ml-1">{labels.acres}</span>
+            </div>
+            <button
+              onClick={(e) => onToggleFavourite(e, farm)}
+              title={isFavourite ? labels.unfav : labels.fav}
+              aria-label={isFavourite ? labels.unfav : labels.fav}
+              aria-pressed={isFavourite}
+              data-testid="farm-favourite"
+              className={`min-h-[44px] min-w-[36px] flex items-center justify-center text-lg shrink-0 transition-transform active:scale-90 ${
+                isFavourite ? "text-amber-400" : "text-gray-300 dark:text-gray-600 hover:text-amber-300"
+              }`}
+            >
+              {isFavourite ? "★" : "☆"}
+            </button>
+            <button
+              onClick={(e) => onDelete(e, farm)}
+              title={labels.del}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-400 hover:text-red-600 text-xs font-medium shrink-0 transition-colors"
+            >
+              🗑️
+            </button>
+          </div>
+        </div>
+      </Link>
+    </Reorder.Item>
+  );
+}
 
 export default function Dashboard() {
   const [farms, setFarms] = useState<Farm[]>([]);
@@ -64,19 +169,83 @@ export default function Dashboard() {
   const [showAddFarmModal, setShowAddFarmModal] = useState(false);
   const { isOpen: deleteOpen, confirmDelete, handleConfirm: handleDeleteConfirm, handleCancel: handleDeleteCancel } = useDeleteConfirm();
 
+  // Per-user favourites + order (user_farm_prefs, keyed by the Supabase auth user id).
+  const [order, setOrder] = useState<FarmOrder>({ favourites: [], others: [] });
+  const userIdRef = useRef<string | null>(null);
+  const orderRef = useRef<FarmOrder>({ favourites: [], others: [] });
+  const lastSavedRef = useRef<FarmOrder>({ favourites: [], others: [] });
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const applyOrder = (next: FarmOrder) => {
+    orderRef.current = next;
+    setOrder(next);
+  };
+
+  const persistOrder = async () => {
+    saveTimerRef.current = null;
+    const snapshot = orderRef.current;
+    const userId = userIdRef.current;
+    if (!userId) return;
+    const { error } = await supabase
+      .from("user_farm_prefs")
+      .upsert(buildPrefRows(userId, snapshot), { onConflict: "user_id,farm_id" });
+    if (error) {
+      console.error("Saving farm order failed:", error.message);
+      toast.error(lang === "ta" ? "வரிசையை சேமிக்க முடியவில்லை" : "Could not save farm order", { id: "farm-order" });
+      // Revert only if nothing newer was queued while this save was in flight.
+      if (orderRef.current === snapshot) applyOrder(lastSavedRef.current);
+      return;
+    }
+    lastSavedRef.current = snapshot;
+  };
+  const persistOrderRef = useRef(persistOrder);
   useEffect(() => {
-    fetchFarms();
-    fetchActiveCropsCount();
-  }, []);
+    persistOrderRef.current = persistOrder;
+  });
+
+  // Debounced: one upsert ~500ms after the last drop/star tap.
+  const scheduleSave = () => {
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => void persistOrderRef.current(), 500);
+  };
 
   const fetchFarms = async () => {
     setLoading(true);
-    const { data, error } = await supabase
-      .from("farms")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (!error && data) setFarms(data);
+    const [{ data, error }, { data: userData }] = await Promise.all([
+      supabase.from("farms").select("*").order("created_at", { ascending: false }),
+      supabase.auth.getUser(),
+    ]);
+    const userId = userData.user?.id ?? null;
+    userIdRef.current = userId;
+
+    let prefs: FarmPref[] = [];
+    if (userId) {
+      const { data: prefData, error: prefError } = await supabase
+        .from("user_farm_prefs")
+        .select("farm_id, is_favourite, sort_order")
+        .eq("user_id", userId);
+      if (prefError) console.error("Loading farm preferences failed:", prefError.message);
+      else prefs = prefData ?? [];
+    }
+
+    if (!error && data) {
+      setFarms(data);
+      const next = orderFarmIds(data.map((f: Farm) => f.id), prefs);
+      lastSavedRef.current = next;
+      applyOrder(next);
+    }
     setLoading(false);
+  };
+
+  const handleToggleFavourite = (e: React.MouseEvent, farm: Farm) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!userIdRef.current) {
+      toast.error(lang === "ta" ? "மீண்டும் உள்நுழையவும்" : "Please sign in again to save favourites");
+      return;
+    }
+    applyOrder(toggleFavourite(orderRef.current, farm.id));
+    scheduleSave();
   };
 
   const fetchActiveCropsCount = async () => {
@@ -86,6 +255,22 @@ export default function Dashboard() {
       .is("end_date", null);
     setActiveCropsCount(cropCount || 0);
   };
+
+  useEffect(() => {
+    // Microtask: fetchFarms sets state before its first await (lint pattern).
+    Promise.resolve().then(() => {
+      fetchFarms();
+      fetchActiveCropsCount();
+    });
+    return () => {
+      // Leaving the page inside the debounce window must not lose the order.
+      if (saveTimerRef.current) {
+        clearTimeout(saveTimerRef.current);
+        void persistOrderRef.current();
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const addFarm = async () => {
     if (!farmName.trim() || !area) {
@@ -174,6 +359,21 @@ export default function Dashboard() {
     acres: lang === "ta" ? "ஏக்கர்" : "Acres",
     addNewFarm: lang === "ta" ? "புதிய பண்ணை சேர்" : "Add New Farm",
     cancel: lang === "ta" ? "ரத்து" : "Cancel",
+    favourites: lang === "ta" ? "பிடித்தவை" : "Favourites",
+    otherFarms: lang === "ta" ? "மற்ற நிலங்கள்" : "Other farms",
+  };
+
+  const farmById = new Map(farms.map((f) => [f.id, f]));
+  const cardLabels: FarmCardLabels = {
+    well: t.well,
+    motor: t.motor,
+    yes: t.yes,
+    no: t.no,
+    acres: t.acres,
+    del: lang === "ta" ? "நீக்கு" : "Delete",
+    fav: lang === "ta" ? "பிடித்தவையில் சேர்" : "Add to favourites",
+    unfav: lang === "ta" ? "பிடித்தவையிலிருந்து நீக்கு" : "Remove from favourites",
+    drag: lang === "ta" ? "இழுத்து வரிசைப்படுத்து" : "Drag to reorder",
   };
 
   return (
@@ -360,42 +560,44 @@ export default function Dashboard() {
                 subtitle={t.noFarms}
               />
             ) : (
-              <StaggerContainer className="space-y-2">
-                {farms.map((farm, i) => (
-                  <StaggerItem key={farm.id}>
-                    <Link href={`/farms/${farm.id}`}>
-                      <div className={`relative overflow-hidden flex flex-wrap justify-between items-center gap-2 p-3 rounded-2xl border bg-gradient-to-br ${farmGradients[i % farmGradients.length]} hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 cursor-pointer active:scale-[0.99] group`}>
-                        <span className={`absolute left-0 top-0 bottom-0 w-1 ${farmAccentColors[i % farmAccentColors.length]}`} />
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 bg-white/70 dark:bg-slate-800/60 rounded-xl flex items-center justify-center text-lg transition shrink-0">
-                            🌳
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="font-semibold text-sm text-primary truncate">{farm.name}</h3>
-                            <p className="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
-                              {t.well}: {farm.has_well ? t.yes : t.no} &nbsp;|&nbsp;
-                              {t.motor}: {farm.has_motor ? t.yes : t.no}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right">
-                            <span className="text-primary text-xs">{farm.total_area}</span>
-                            <span className="text-primary text-xs ml-1">{t.acres}</span>
-                          </div>
-                          <button
-                            onClick={(e) => deleteFarm(e, farm)}
-                            title={lang === "ta" ? "நீக்கு" : "Delete"}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-400 hover:text-red-600 text-xs font-medium shrink-0 transition-colors"
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      </div>
-                    </Link>
-                  </StaggerItem>
-                ))}
-              </StaggerContainer>
+              <div className="space-y-2">
+                {(["favourites", "others"] as const).map((group) =>
+                  order[group].length === 0 ? null : (
+                    <div key={group} data-testid={`farm-group-${group}`}>
+                      {order.favourites.length > 0 && (
+                        <p className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1 px-1">
+                          {group === "favourites" ? `★ ${t.favourites}` : t.otherFarms}
+                        </p>
+                      )}
+                      <Reorder.Group
+                        as="div"
+                        axis="y"
+                        values={order[group]}
+                        onReorder={(ids: string[]) => applyOrder({ ...orderRef.current, [group]: ids })}
+                        className="space-y-2"
+                      >
+                        {order[group].map((farmId) => {
+                          const farm = farmById.get(farmId);
+                          if (!farm) return null;
+                          const i = (group === "favourites" ? 0 : order.favourites.length) + order[group].indexOf(farmId);
+                          return (
+                            <FarmCard
+                              key={farm.id}
+                              farm={farm}
+                              index={i}
+                              isFavourite={group === "favourites"}
+                              labels={cardLabels}
+                              onToggleFavourite={handleToggleFavourite}
+                              onDelete={deleteFarm}
+                              onDrop={scheduleSave}
+                            />
+                          );
+                        })}
+                      </Reorder.Group>
+                    </div>
+                  )
+                )}
+              </div>
             )}
           </div>
           </>

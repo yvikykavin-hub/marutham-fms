@@ -633,6 +633,10 @@ export default function MilkCollectionSection({
             setSavingOcr(false);
             return;
           }
+          void ActivityLog.deleted(
+            "Milk Collection",
+            `${animalType === "buffalo" ? "Buffalo" : "Cow"} milk: ${existing.length} entries for ${selectedMonthYear} replaced by card upload`
+          );
         } else {
           const existingDates = new Set(existing.map((e) => e.collection_date));
           rowsToInsert = payload.filter((r) => !existingDates.has(r.collection_date));

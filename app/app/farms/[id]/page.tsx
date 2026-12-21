@@ -173,6 +173,7 @@ export default function FarmDetail() {
         alert("Error saving farm: " + error.message);
       } else {
         await motorSharingRef.current?.save();
+        void ActivityLog.updated("Farm", `Farm updated: ${name.trim()}`, { farmId: id, farmName: name.trim() });
         fetchFarm();
       }
     } catch (err) {
@@ -222,7 +223,12 @@ export default function FarmDetail() {
       if (error) {
         alert("Error adding cultivation: " + error.message);
       } else {
-        await ActivityLog.added("Crop", `New ${cropInfo(cropType).labelEn} cultivation started`);
+        await ActivityLog.added("Crop", `New ${cropInfo(cropType).labelEn} cultivation started`, {
+          farmId: id,
+          farmName: farm?.name ?? null,
+          cropType,
+          cropName: cropInfo(cropType).labelEn,
+        });
         setCropType("");
         setCropArea("");
         setCropStartDate("");
