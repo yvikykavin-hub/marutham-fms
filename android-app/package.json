@@ -1,0 +1,24 @@
+{
+  "name": "marutham-fms-android",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Capacitor Android shell for Marutham FMS (loads https://marutham-fms.vercel.app)",
+  "scripts": {
+    "sync": "cap sync android",
+    "open": "cap open android",
+    "build:debug": "cap sync android && cd android && gradlew assembleDebug",
+    "dev:sync": "node scripts/dev-sync.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/splash-screen": "8.0.2",
+    "@capacitor/status-bar": "8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "8.6.3",
+    "typescript": "5.9.3"
+  }
+}

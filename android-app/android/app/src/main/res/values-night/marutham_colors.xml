@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode: a deeper green so the bars don't glare next to the dark UI. -->
+    <color name="marutham_bars">#1B4332</color>
+    <color name="marutham_splash">#0f172a</color>
+</resources>

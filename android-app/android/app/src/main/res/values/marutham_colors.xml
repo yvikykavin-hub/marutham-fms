@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App brand green (matches the web app's theme colour #2D6A4F). -->
+    <color name="marutham_brand">#2D6A4F</color>
+    <!-- Colour behind the status/navigation bars (WebView is inset below them). -->
+    <color name="marutham_bars">#2D6A4F</color>
+    <color name="marutham_splash">#2D6A4F</color>
+</resources>

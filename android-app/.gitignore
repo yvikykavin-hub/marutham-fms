@@ -1,0 +1,14 @@
+node_modules/
+
+# Signing — never commit (Phase 6 reads these from local properties / env)
+*.jks
+*.keystore
+keystore.properties
+android/keystore.properties
+
+# Firebase config (Phase 3) — downloaded per developer / injected in CI
+google-services.json
+android/app/google-services.json
+
+# Local SDK path etc.
+android/local.properties
