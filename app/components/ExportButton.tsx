@@ -1,7 +1,7 @@
 "use client";
 
 import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
+import { exportFile, showFileError } from "../lib/saveFile";
 
 interface ExportButtonProps {
   data: Record<string, unknown>[];
@@ -11,12 +11,14 @@ interface ExportButtonProps {
 }
 
 export default function ExportButton({ data, filename, sheetName = "Sheet1", language = "en" }: ExportButtonProps) {
-  const handleExport = () => {
+  const lang = language === "ta" ? "ta" : "en";
+  const handleExport = async () => {
     if (!data || data.length === 0) {
       alert(language === "ta" ? "ஏற்றுமதி செய்ய தரவு இல்லை" : "No data to export");
       return;
     }
 
+    try {
     const worksheet = XLSX.utils.json_to_sheet(data);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
@@ -32,7 +34,10 @@ export default function ExportButton({ data, filename, sheetName = "Sheet1", lan
 
     const dateStr = new Date().toLocaleDateString("en-IN").replace(/\//g, "-");
 
-    saveAs(blob, `${filename}-${dateStr}.xlsx`);
+    await exportFile({ data: blob, fileName: `${filename}-${dateStr}.xlsx`, mime: blob.type, lang });
+    } catch (err) {
+      showFileError(err, lang);
+    }
   };
 
   return (

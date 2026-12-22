@@ -3,7 +3,7 @@
 import toast from "react-hot-toast";
 import { useState, useEffect } from "react";
 import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
+import { exportFile, isNativeApp, showFileError } from "../lib/saveFile";
 import { supabase } from "../lib/supabase";
 import EmptyState from "./EmptyState";
 import { SuccessCheckmark } from "./SuccessAnimation";
@@ -349,11 +349,10 @@ export default function MilkIncomeSection({ animalType, lang }: { animalType: "c
         .toLocaleString("en-IN", { month: "short", year: "numeric" })
         .replace(" ", "-");
 
-      saveAs(blob, `Milk-Income-${animalType}-${monthStr}.xlsx`);
-      toast.success(lang === "ta" ? "✅ Excel பதிவிறக்கப்பட்டது!" : "✅ Excel downloaded!");
+      const saved = await exportFile({ data: blob, fileName: `Milk-Income-${animalType}-${monthStr}.xlsx`, mime: blob.type, lang });
+      if (saved && !isNativeApp()) toast.success(lang === "ta" ? "✅ Excel பதிவிறக்கப்பட்டது!" : "✅ Excel downloaded!");
     } catch (err) {
-      console.error("Export error:", err);
-      toast.error(t(lang, "saveFailedMessage"));
+      showFileError(err, lang);
     }
     setExporting(false);
   };

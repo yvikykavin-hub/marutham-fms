@@ -38,27 +38,27 @@ import java.util.Locale;
  *    which returns null in a WebView) → opened in the phone's own viewer.
  *  - serverUrl: lets the local offline page retry the configured site (dev or production).
  *
- * The JS shim (assets/marutham-shim.js) is injected after every page load and
- * routes those web calls here, so the website itself needs no changes.
+ * Called from the website through @capacitor/core (registerPlugin("MaruthamNative")),
+ * see app/lib/saveFile.ts. Newer APKs use @capacitor/filesystem + file-opener + share
+ * instead; this plugin remains the fallback for older installs.
+ *
+ * Note: a remote page only gets Capacitor.Plugins.* proxies from @capacitor/core's
+ * registerPlugin(); the injected native bridge alone provides only nativePromise().
  */
 @CapacitorPlugin(name = "MaruthamNative")
 public class MaruthamNativePlugin extends Plugin {
 
     private static final String DOWNLOAD_SUBDIR = "Marutham";
     private boolean splashHidden = false;
-    private String shimSource;
 
     @Override
     public void load() {
-        shimSource = readAsset("marutham-shim.js");
-
         // Image file inputs also offer the camera (milk cards, tractor photos, land documents).
         bridge.getWebView().setWebChromeClient(new MaruthamChromeClient(bridge));
 
         bridge.addWebViewListener(new WebViewListener() {
             @Override
             public void onPageLoaded(WebView webView) {
-                if (shimSource != null) webView.evaluateJavascript(shimSource, null);
                 hideSplash(webView);
             }
 
@@ -77,21 +77,10 @@ public class MaruthamNativePlugin extends Plugin {
         if (splashHidden || webView == null) return;
         splashHidden = true;
         webView.evaluateJavascript(
-            "try{window.Capacitor&&Capacitor.Plugins&&Capacitor.Plugins.SplashScreen&&Capacitor.Plugins.SplashScreen.hide({fadeOutDuration:250})}catch(e){}",
+            // nativePromise is provided by the injected bridge on every page (Capacitor.Plugins.* is not).
+            "try{window.Capacitor&&Capacitor.nativePromise&&Capacitor.nativePromise('SplashScreen','hide',{fadeOutDuration:250})}catch(e){}",
             null
         );
-    }
-
-    private String readAsset(String name) {
-        try (java.io.InputStream in = getContext().getAssets().open(name)) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            return out.toString("UTF-8");
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     @PluginMethod

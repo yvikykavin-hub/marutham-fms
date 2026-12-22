@@ -34,22 +34,22 @@
   </main>
 <script>
   (function () {
-    var fallback = "https://marutham-fms.vercel.app/";
-    function target() {
-      try {
-        // Provided by the Android shell; points at the dev server in dev builds.
-        if (window.MaruthamNative && window.MaruthamNative.serverUrl) return window.MaruthamNative.serverUrl() || fallback;
-      } catch (e) {}
-      return fallback;
-    }
+    var target = "https://marutham-fms.vercel.app/";
+    var cap = window.Capacitor;
+    // The shell knows the configured site (dev server in dev builds).
+    try {
+      if (cap && cap.nativePromise) {
+        cap.nativePromise("MaruthamNative", "serverUrl", {}).then(function (r) { if (r && r.url) target = r.url; }).catch(function () {});
+      }
+    } catch (e) {}
     var status = document.getElementById("status");
     function retry() {
       status.textContent = "இணைக்கிறது… · Connecting…";
-      window.location.replace(target());
+      window.location.replace(target);
     }
     document.getElementById("retry").addEventListener("click", retry);
     window.addEventListener("online", retry);
-    try { window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.SplashScreen && window.Capacitor.Plugins.SplashScreen.hide(); } catch (e) {}
+    try { cap && cap.nativePromise && cap.nativePromise("SplashScreen", "hide", {}).catch(function () {}); } catch (e) {}
   })();
 </script>
 </body>

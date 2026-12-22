@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
+import { openDocument, showFileError } from "../../../lib/saveFile";
 import Sidebar from "../../../components/Sidebar";
 import MotorSharingSection, { type MotorSharingSectionHandle } from "../../../components/MotorSharingSection";
 import DeleteConfirmDialog from "../../../components/DeleteConfirmDialog";
@@ -562,15 +563,12 @@ export default function LandDetailPage() {
     });
   };
 
-  const viewDocument = (doc: LandDocument) => {
-    const newTab = window.open();
-    if (!newTab) return;
-    if (doc.file_type === "pdf") {
-      newTab.document.write(`<iframe src="${doc.file_data}" width="100%" height="100%" style="border:0"></iframe>`);
-    } else {
-      newTab.document.write(
-        `<img src="${doc.file_data}" style="max-width:100%;height:auto;display:block;margin:0 auto;" />`
-      );
+  // Web: new tab (as before). Android app: opens in the phone's image/PDF viewer.
+  const viewDocument = async (doc: LandDocument) => {
+    try {
+      await openDocument({ dataUrl: doc.file_data, fileName: doc.file_name || doc.title || "document", lang });
+    } catch (err) {
+      showFileError(err, lang, "open");
     }
   };
 
@@ -939,11 +937,12 @@ export default function LandDetailPage() {
                           <div className="flex items-center gap-2 mt-1">
                             {isPdf ? (
                               <button
-                                onClick={() => {
-                                  const newTab = window.open();
-                                  newTab?.document.write(
-                                    `<iframe src="${d.drawing_data}" width="100%" height="100%" style="border:0"></iframe>`
-                                  );
+                                onClick={async () => {
+                                  try {
+                                    await openDocument({ dataUrl: d.drawing_data, fileName: d.title || "drawing", lang });
+                                  } catch (err) {
+                                    showFileError(err, lang, "open");
+                                  }
                                 }}
                                 className="text-xs font-medium text-primary hover:underline"
                               >

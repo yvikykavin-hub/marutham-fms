@@ -16,7 +16,7 @@ import DeleteConfirmDialog from "./DeleteConfirmDialog";
 import { useDeleteConfirm } from "../hooks/useDeleteConfirm";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from "recharts";
 import * as XLSX from "xlsx";
-import { saveAs } from "file-saver";
+import { exportFile, isNativeApp, showFileError } from "../lib/saveFile";
 
 const OCR_BATCH_SIZE = 10;
 const CURRENT_YEAR = new Date().getFullYear();
@@ -874,14 +874,22 @@ export default function MilkCollectionSection({
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(expenseRows), "Expenses");
 
       const wbout = XLSX.write(wb, { bookType: "xlsx", type: "array" });
-      const blob = new Blob([wbout], { type: "application/octet-stream" });
-      saveAs(blob, `${animalType}_milk_${exportYear}${exportMonth ? "-" + exportMonth : ""}.xlsx`);
+      const xlsxMime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+      const blob = new Blob([wbout], { type: xlsxMime });
+      const saved = await exportFile({
+        data: blob,
+        fileName: `${animalType}_milk_${exportYear}${exportMonth ? "-" + exportMonth : ""}.xlsx`,
+        mime: xlsxMime,
+        lang,
+      });
 
-      toast.success(t(lang, "exportSuccess"));
-      setExportModalOpen(false);
+      if (saved) {
+        // In the app, exportFile already showed where the file went.
+        if (!isNativeApp()) toast.success(t(lang, "exportSuccess"));
+        setExportModalOpen(false);
+      }
     } catch (err) {
-      console.error("Export error:", err);
-      toast.error(t(lang, "saveFailedMessage"));
+      showFileError(err, lang);
     }
     setExporting(false);
   };

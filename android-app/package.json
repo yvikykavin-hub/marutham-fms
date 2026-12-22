@@ -10,9 +10,12 @@
     "dev:sync": "node scripts/dev-sync.mjs"
   },
   "dependencies": {
+    "@capacitor-community/file-opener": "8.0.1",
     "@capacitor/android": "8.6.3",
     "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
     "@capacitor/keyboard": "8.0.6",
+    "@capacitor/share": "8.0.3",
     "@capacitor/splash-screen": "8.0.2",
     "@capacitor/status-bar": "8.0.4"
   },

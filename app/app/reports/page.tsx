@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { exportFile, showFileError } from "../../lib/saveFile";
 import Sidebar from "../../components/Sidebar";
 import AnimatedCard from "../../components/AnimatedCard";
 import { SkeletonTable } from "../../components/Skeleton";
@@ -366,6 +367,7 @@ export default function ReportsPage() {
   // DOM entirely and draw the PDF directly instead.
   const downloadPDF = async () => {
     if (!report) return;
+    try {
     const { jsPDF } = await import("jspdf");
     const pdf = new jsPDF("p", "mm", "a4");
     const pageWidth = pdf.internal.pageSize.getWidth();
@@ -456,7 +458,11 @@ export default function ReportsPage() {
     pdf.text(Math.round(report.totalNet).toLocaleString("en-IN"), 160, y + 5);
     pdf.setFont("helvetica", "normal");
 
-    pdf.save(`MaruthamFMS-${report.id}.pdf`);
+    // Not pdf.save(): that is a hidden blob-link download, which the Android app's WebView ignores.
+    await exportFile({ data: pdf.output("blob"), fileName: `MaruthamFMS-${report.id}.pdf`, mime: "application/pdf", lang });
+    } catch (err) {
+      showFileError(err, lang);
+    }
   };
 
   const pillCls = (active: boolean) =>
