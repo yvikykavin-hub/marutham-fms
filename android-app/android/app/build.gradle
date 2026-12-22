@@ -1,5 +1,21 @@
 apply plugin: 'com.android.application'
 
+// ── Stable DEBUG signing ─────────────────────────────────────────────────────
+// Every debug APK (local or GitHub Actions) is signed with ONE project debug key,
+// so a new APK installs over the old one and the login is kept.
+// The keystore is NOT in git: locally it lives in android-app/keystores/, in CI it
+// is restored from the DEBUG_KEYSTORE_BASE64 secret. This is a debug-only key —
+// the future release key (Phase 6) is separate and never used here.
+// The password is not a secret on its own (the keystore file is what's protected).
+def maruthamDebugKeystore = file(System.getenv("MARUTHAM_DEBUG_KEYSTORE") ?: "../../keystores/marutham-debug.keystore")
+def requireStableDebugKey = System.getenv("REQUIRE_STABLE_DEBUG_KEY") == "true"
+if (requireStableDebugKey && !maruthamDebugKeystore.exists()) {
+    throw new GradleException("Project debug keystore not found at ${maruthamDebugKeystore}. Add the DEBUG_KEYSTORE_BASE64 secret (see docs/ANDROID.md).")
+}
+if (!maruthamDebugKeystore.exists()) {
+    logger.warn("WARNING: ${maruthamDebugKeystore} missing — this debug APK uses a random key and will NOT install over the existing app.")
+}
+
 android {
     namespace = "com.marutham.fms"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +23,8 @@ android {
         applicationId "com.marutham.fms"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.1"
+        versionCode 3
+        versionName "1.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,7 +32,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        maruthamDebug {
+            storeFile maruthamDebugKeystore
+            storePassword "marutham-debug"
+            keyAlias "marutham-debug"
+            keyPassword "marutham-debug"
+            storeType "pkcs12"
+        }
+    }
     buildTypes {
+        debug {
+            if (maruthamDebugKeystore.exists()) {
+                signingConfig signingConfigs.maruthamDebug
+            }
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'

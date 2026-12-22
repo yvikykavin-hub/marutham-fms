@@ -1,6 +1,8 @@
 node_modules/
 
 # Signing — never commit (Phase 6 reads these from local properties / env)
+# Debug keystore + its base64 copy live here (backed up by you, injected in CI from a secret)
+keystores/
 *.jks
 *.keystore
 keystore.properties

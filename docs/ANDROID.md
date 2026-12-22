@@ -53,6 +53,38 @@ GitHub builds it on every push that changes `android-app/`.
 The debug APK installs **next to nothing else** — it is a separate app
 ("Marutham FMS"); the website keeps working as before.
 
+## 2a. Stable debug signing (updates keep your login)
+
+Android only installs an update over an existing app if both are signed with the
+**same key**. Every debug APK of this project is now signed with one dedicated
+**debug** key (not the future Play Store/release key):
+
+| Where | Keystore |
+|---|---|
+| This PC | `android-app\keystores\marutham-debug.keystore` (git-ignored — **back it up**, e.g. to your Google Drive) |
+| GitHub Actions | restored from the repository secret **`DEBUG_KEYSTORE_BASE64`** |
+| Certificate SHA-256 | `b27e8a6e38c466b4edab123f6b925c135985745aa643bc01503872b69c9d5ac1` (the workflow refuses any APK signed with a different key) |
+
+Alias / passwords: `marutham-debug` (the keystore file is what is protected).
+
+**One-time setup of the GitHub secret (≈1 minute):**
+1. PowerShell — copy the keystore (as text) to the clipboard:
+   ```powershell
+   Get-Content C:\Users\Madhumitha\farm-management-system\android-app\keystores\marutham-debug.keystore.base64.txt -Raw | Set-Clipboard
+   ```
+2. GitHub → <https://github.com/yvikykavin-hub/marutham-fms/settings/secrets/actions> →
+   **New repository secret** → Name `DEBUG_KEYSTORE_BASE64` → paste → **Add secret**.
+3. <https://github.com/yvikykavin-hub/marutham-fms/actions/workflows/android-debug-apk.yml> →
+   **Run workflow** → **Run workflow**. Without the secret the build stops with
+   "Missing DEBUG_KEYSTORE_BASE64 secret" instead of producing an APK that wouldn't install.
+
+**One-time on the phone:** the APKs built before this change (v1.0, v1.1) used random
+keys, so uninstall "Marutham FMS" **once**, install v1.2, log in. From then on every
+new APK installs over the top (*Update*) and keeps your login and settings.
+
+If the keystore is ever lost, a new one means one more uninstall — that's why the backup matters.
+Building in Android Studio on this PC uses the same keystore automatically.
+
 ## 3. Build it yourself in Android Studio (Windows)
 
 1. Install **Android Studio** (latest stable) from <https://developer.android.com/studio>.

@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # SHA-256 of the project DEBUG certificate (public info, not a secret).
+  # The build fails if the APK is signed with anything else.
+  DEBUG_CERT_SHA256: "b27e8a6e38c466b4edab123f6b925c135985745aa643bc01503872b69c9d5ac1"
+
 concurrency:
   group: android-debug-${{ github.ref }}
   cancel-in-progress: true
@@ -58,11 +63,37 @@ jobs:
           CAP_SERVER_URL: ${{ inputs.server_url }}
         run: npx cap sync android
 
+      # One stable debug key for every build, so updates install over the
+      # existing app and keep the login. Never the release key.
+      - name: Restore project debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::error title=Missing DEBUG_KEYSTORE_BASE64 secret::Add it under Settings → Secrets and variables → Actions (see docs/ANDROID.md, 'Stable debug signing'). Refusing to build an APK that would not install over the existing app."
+            exit 1
+          fi
+          mkdir -p keystores
+          echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > keystores/marutham-debug.keystore
+
       - name: Build debug APK
         working-directory: android-app/android
+        env:
+          REQUIRE_STABLE_DEBUG_KEY: "true"
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Verify APK is signed with the project debug key
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          SHA=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -m1 "certificate SHA-256 digest" | awk '{print $NF}')
+          echo "APK certificate SHA-256: $SHA"
+          if [ "$SHA" != "$DEBUG_CERT_SHA256" ]; then
+            echo "::error title=Wrong signing key::APK certificate $SHA does not match the project debug key $DEBUG_CERT_SHA256"
+            exit 1
+          fi
+          rm -f keystores/marutham-debug.keystore
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
